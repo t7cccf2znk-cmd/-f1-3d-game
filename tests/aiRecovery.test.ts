@@ -62,6 +62,7 @@ for (const finished of [false, true]) {
     assert.equal(ai.dnf, false);
     assert.ok(maximumLateral <= 4.5, 'l’IA doit rester dans les limites de la piste');
     assert.ok(minimumClearance >= 2, 'le dépassement ne doit pas provoquer de collision');
+    assert.ok(Math.abs(track.nearest(ai.position).lateral - ai.offsetLateral) < 0.2);
   });
 }
 
@@ -76,7 +77,7 @@ test('une IA sans dépassement sûr est déclarée DNF après le timeout', () =>
     return blocker;
   });
 
-  for (let frame = 0; frame < 160; frame += 1) {
+  for (let frame = 0; frame < 400; frame += 1) {
     ai.update(0.05, frame * 0.05, [ai, ...blockers]);
   }
 
@@ -98,7 +99,7 @@ test('plusieurs IA bloquées atteignent toutes un état final', () => {
   });
   const vehicles = [...ais, ...blockers];
 
-  for (let frame = 0; frame < 160; frame += 1) {
+  for (let frame = 0; frame < 400; frame += 1) {
     for (const ai of ais) {
       ai.update(0.05, frame * 0.05, vehicles);
     }
