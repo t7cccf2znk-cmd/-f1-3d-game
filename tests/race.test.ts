@@ -38,9 +38,11 @@ test('le départ progressive les cinq feux puis libère la course', () => {
   assert.equal(race.phase, 'countdown');
   assert.ok(player.position.equals(initialPosition));
 
-  for (let second = 0; second < 5; second += 1) {
+  for (let expectedLights = 2; expectedLights <= 5; expectedLights += 1) {
     race.update(1, input);
+    assert.equal(race.startLights, expectedLights);
   }
+  race.update(1, input);
 
   assert.equal(race.phase, 'racing');
   assert.equal(race.startLights, 0);

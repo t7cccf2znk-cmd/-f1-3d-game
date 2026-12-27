@@ -19,31 +19,36 @@ test('les quatre circuits ont des identités et des checkpoints distincts', () =
 });
 
 for (const definition of TRACK_DEFINITIONS) {
-  test(`${definition.id} : les trois IA terminent leurs trois tours`, () => {
-    const scene = new THREE.Scene();
-    const track = new Track(scene, definition);
-    const aiCars = CONFIG.ai.performance.map((_, index) => new AICar(scene, track, index));
-    const deltaTime = 1 / 30;
-    let raceTime = 0;
+  for (const totalLaps of [5, 10]) {
+    test(`${definition.id} : les trois IA terminent leurs ${totalLaps} tours`, () => {
+      const scene = new THREE.Scene();
+      const track = new Track(scene, definition);
+      const aiCars = CONFIG.ai.performance.map((_, index) => new AICar(scene, track, index, {
+        totalLaps,
+      }));
+      const deltaTime = 1 / 30;
+      let raceTime = 0;
 
-    for (
-      let frame = 0;
-      frame < 30 * 600 && !aiCars.every((ai) => ai.finished);
-      frame += 1
-    ) {
-      raceTime += deltaTime;
-      for (const ai of aiCars) {
-        ai.update(deltaTime, raceTime, [ai]);
+      for (
+        let frame = 0;
+        frame < 30 * 900 && !aiCars.every((ai) => ai.finished);
+        frame += 1
+      ) {
+        raceTime += deltaTime;
+        for (const ai of aiCars) {
+          ai.update(deltaTime, raceTime, [ai]);
+        }
       }
-    }
 
-    for (const ai of aiCars) {
-      assert.equal(ai.finished, true, `${definition.id} / ${ai.name} ne termine pas`);
-      assert.ok(
-        ai.finishTime !== null && Number.isFinite(ai.finishTime),
-        `${definition.id} / ${ai.name} : temps invalide`,
-      );
-      assert.ok(Number.isFinite(ai.position.x) && Number.isFinite(ai.position.z));
-    }
-  });
+      for (const ai of aiCars) {
+        assert.equal(ai.finished, true, `${definition.id} / ${ai.name} ne termine pas`);
+        assert.equal(ai.lap, totalLaps);
+        assert.ok(
+          ai.finishTime !== null && Number.isFinite(ai.finishTime),
+          `${definition.id} / ${ai.name} : temps invalide`,
+        );
+        assert.ok(Number.isFinite(ai.position.x) && Number.isFinite(ai.position.z));
+      }
+    });
+  }
 }
