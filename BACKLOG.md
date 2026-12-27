@@ -2,6 +2,17 @@
 
 Backlog initial de **100 micro-tâches**. Chaque fiche contient un périmètre, des dépendances, des tests et des critères mesurables. Les statuts seront mis à jour uniquement après vérification.
 
+## Lecture des statuts
+
+- **validée** : critère vérifié par une preuve documentée.
+- **en cours** : travail actif, non terminé.
+- **prête** : dépendances satisfaites, tâche prête à démarrer.
+- **à tester** : implémentation présente dans le draft, validation encore nécessaire.
+- **à planifier** : travail non commencé.
+- **bloquée** : dépendance ou décision externe empêche le démarrage.
+
+Calcul général : **100 − 4 validées − 53 bloquées = 43 tâches non validées et non bloquées**. Les 43 comprennent 1 en cours, 11 à tester, 2 prêtes et 29 à planifier.
+
 ## P1 — Fondations et conduite
 
 **8 fiches.**

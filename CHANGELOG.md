@@ -4,6 +4,8 @@
 
 - Création de `ROADMAP.md`, `BACKLOG.md`, `ARCHITECTURE.md`, `TECHNICAL_DECISIONS.md`, `TEST_PLAN.md`, `PROGRESS.md` et `CHANGELOG.md`.
 - Inventaire de 100 micro-tâches avec dépendances, tests, critères, risques, difficulté et statut.
+- Clarification des compteurs de statut, de la priorité de la PR #2 et de l’ordre dépendant des tâches.
+- Distinction explicite entre tests automatisés, vérifications navigateur et validation en jeu.
 - Aucun code de fonctionnalité nouveau dans cette branche d’audit.
 
 ## Phase 2 — draft non fusionnée
