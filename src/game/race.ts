@@ -4,6 +4,7 @@ import { wrap } from '../engine/math';
 import type { AICar, VehicleReference } from './ai';
 import type { PlayerCar } from './car';
 import { CONFIG } from './config';
+import { RaceClock } from './raceClock';
 import type { NearestTrackSample, Track } from './track';
 
 export interface Standing {
@@ -40,6 +41,7 @@ export class RaceManager {
   private offTrackSinceCheckpoint = false;
   private lastOnTrackDistance = 0;
   private playerLapDistance = 0;
+  private readonly raceClock = new RaceClock(CONFIG.race.fixedTimeStep);
   private complete = false;
 
   constructor(track: Track, player: PlayerCar, aiCars: readonly AICar[]) {
@@ -52,27 +54,52 @@ export class RaceManager {
   }
 
   update(deltaTime: number, input: Input): void {
-    if (this.complete) {
+    if (this.complete || this.raceClock.isPaused) {
       return;
     }
 
-    this.elapsedTime += deltaTime;
-    if (!this.player.finished) {
-      this.currentLapTime += deltaTime;
+    const steps = this.raceClock.advance(deltaTime);
+    if (steps === 0) {
+      this.player.lap = this.lap;
+      this.detectPlayerGates();
+      if (this.player.finished && this.aiCars.every((ai) => ai.finished)) {
+        this.complete = true;
+      }
+      return;
     }
 
-    this.player.update(deltaTime, input, this.track);
-    const vehicles: readonly VehicleReference[] = [this.player, ...this.aiCars];
-    for (const ai of this.aiCars) {
-      ai.update(deltaTime, this.elapsedTime, vehicles);
-    }
+    for (let step = 0; step < steps; step += 1) {
+      this.elapsedTime += CONFIG.race.fixedTimeStep;
+      if (!this.player.finished) {
+        this.currentLapTime += CONFIG.race.fixedTimeStep;
+      }
 
-    this.player.lap = this.lap;
-    this.detectPlayerGates();
+      this.player.update(CONFIG.race.fixedTimeStep, input, this.track);
+      const vehicles: readonly VehicleReference[] = [this.player, ...this.aiCars];
+      for (const ai of this.aiCars) {
+        ai.update(CONFIG.race.fixedTimeStep, this.elapsedTime, vehicles);
+      }
 
-    if (this.player.finished && this.aiCars.every((ai) => ai.finished)) {
-      this.complete = true;
+      this.player.lap = this.lap;
+      this.detectPlayerGates();
+
+      if (this.player.finished && this.aiCars.every((ai) => ai.finished)) {
+        this.complete = true;
+        break;
+      }
     }
+  }
+
+  get displayElapsedTime(): number {
+    return this.elapsedTime + this.raceClock.remainder;
+  }
+
+  get displayCurrentLapTime(): number {
+    return this.currentLapTime + this.raceClock.remainder;
+  }
+
+  setPaused(paused: boolean): void {
+    this.raceClock.setPaused(paused);
   }
 
   resetPlayerToLastCheckpoint(): void {
@@ -91,6 +118,7 @@ export class RaceManager {
   }
 
   reset(): void {
+    this.raceClock.reset();
     this.elapsedTime = 0;
     this.currentLapTime = 0;
     this.lastLapTime = null;
