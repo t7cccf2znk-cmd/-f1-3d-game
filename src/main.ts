@@ -1,18 +1,18 @@
 import * as THREE from 'three';
-import { CameraRig } from './engine/camera';
 import { Input } from './engine/input';
-import { AICar } from './game/ai';
-import { PlayerCar } from './game/car';
 import { CONFIG } from './game/config';
-import { RaceManager } from './game/race';
-import { Track } from './game/track';
+import { createSession, disposeSession, type GameSession } from './game/session';
+import type { RaceSettings } from './game/settings';
 import { Hud } from './ui/hud';
+import { MenuController } from './ui/menu';
 import './style.css';
 
 const container = document.getElementById('app');
-if (!container) {
-  throw new Error('Conteneur #app introuvable');
+const hudElement = document.getElementById('hud');
+if (!container || !hudElement) {
+  throw new Error('Conteneurs HTML principaux introuvables');
 }
+const hudRoot = hudElement;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.graphics.pixelRatioCap));
@@ -20,77 +20,84 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setClearColor(0x171a21);
 container.appendChild(renderer.domElement);
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87b9e8);
-scene.fog = new THREE.Fog(0x87b9e8, 250, 1100);
-
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2500);
-const hemisphereLight = new THREE.HemisphereLight(0xcfe8ff, 0x486b37, 1.2);
-scene.add(hemisphereLight);
-
-const sun = new THREE.DirectionalLight(0xffffff, 3);
-sun.position.set(180, 260, 120);
-sun.castShadow = true;
-sun.shadow.mapSize.set(CONFIG.graphics.shadowMapSize, CONFIG.graphics.shadowMapSize);
-sun.shadow.camera.left = -350;
-sun.shadow.camera.right = 350;
-sun.shadow.camera.top = 350;
-sun.shadow.camera.bottom = -350;
-sun.shadow.camera.near = 1;
-sun.shadow.camera.far = 800;
-sun.shadow.bias = -0.0005;
-scene.add(sun);
-scene.add(sun.target);
-
-const track = new Track(scene);
-const player = new PlayerCar(scene);
-const aiCars = CONFIG.ai.performance.map((_, index) => new AICar(scene, track, index));
-const race = new RaceManager(track, player, aiCars, { countdown: true });
 const input = new Input();
-const cameraRig = new CameraRig(camera, track);
-let endShown = false;
-const hud = new Hud(() => {
-  race.reset();
-  endShown = false;
-});
-
 const clock = new THREE.Clock();
+let session: GameSession | null = null;
+let endShown = false;
+
+function returnToMenu(): void {
+  if (session) {
+    disposeSession(session);
+    session = null;
+  }
+  endShown = false;
+  hud.hideEnd();
+  hudRoot.hidden = true;
+  menu.open();
+}
+
+function startRace(settings: RaceSettings): void {
+  if (session) {
+    disposeSession(session);
+  }
+  session = createSession(settings, camera);
+  endShown = false;
+  hud.hideEnd();
+  hudRoot.hidden = false;
+  menu.close();
+}
+
+const hud = new Hud(() => {
+  session?.race.reset();
+  endShown = false;
+}, returnToMenu);
+
+const menu = new MenuController({
+  onStart: startRace,
+});
+menu.showBestTimes([]);
 
 function frame(): void {
   const deltaTime = Math.min(clock.getDelta(), 0.05);
 
-  if (input.wasPressed('KeyC')) {
-    cameraRig.toggle();
-  }
-  if (input.wasPressed('KeyR')) {
-    race.resetPlayerToLastCheckpoint();
+  if (session) {
+    if (input.wasPressed('KeyC')) {
+      session.cameraRig.toggle();
+    }
+    if (input.wasPressed('KeyR')) {
+      session.race.resetPlayerToLastCheckpoint();
+    }
+
+    session.race.update(deltaTime, input);
+    const standings = session.race.getStandings();
+    session.cameraRig.update(session.player, deltaTime);
+    hud.update({
+      lap: session.race.lap,
+      totalLaps: session.race.totalLaps,
+      currentTime: session.race.currentLapTime,
+      lastLap: session.race.lastLapTime,
+      bestLap: session.race.bestLapTime,
+      speed: session.player.speedKmh,
+      position: standings.find((standing) => standing.isPlayer)?.position ?? 1,
+      totalRacers: standings.length,
+      phase: session.race.phase,
+      startLights: session.race.startLights,
+      countdown: session.race.countdown,
+    });
+
+    if (session.race.isComplete() && !endShown) {
+      hud.showEnd(standings, session.race.bestLapTime);
+      endShown = true;
+    }
+    renderer.render(session.scene, camera);
+  } else {
+    renderer.clear();
   }
 
-  race.update(deltaTime, input);
-  const standings = race.getStandings();
-  cameraRig.update(player, deltaTime);
-  hud.update({
-    lap: race.lap,
-    totalLaps: race.totalLaps,
-    currentTime: race.currentLapTime,
-    lastLap: race.lastLapTime,
-    bestLap: race.bestLapTime,
-    speed: player.speedKmh,
-    position: standings.find((standing) => standing.isPlayer)?.position ?? 1,
-    totalRacers: standings.length,
-    phase: race.phase,
-    startLights: race.startLights,
-    countdown: race.countdown,
-  });
-
-  if (race.isComplete() && !endShown) {
-    hud.showEnd(standings, race.bestLapTime);
-    endShown = true;
-  }
-
-  renderer.render(scene, camera);
   input.endFrame();
   requestAnimationFrame(frame);
 }

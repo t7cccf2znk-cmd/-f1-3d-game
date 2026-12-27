@@ -46,8 +46,9 @@ export class Hud {
   private readonly finalClassification: HTMLOListElement;
   private readonly finalSummary: HTMLParagraphElement;
   private readonly replayButton: HTMLButtonElement;
+  private readonly menuButton: HTMLButtonElement;
 
-  constructor(onReplay: () => void) {
+  constructor(onReplay: () => void, onMenu: () => void) {
     this.lapElement = requiredElement('lap');
     this.currentTimeElement = requiredElement('current-time');
     this.lastLapElement = requiredElement('last-lap');
@@ -63,10 +64,15 @@ export class Hud {
     this.finalClassification = requiredElement('final-classification');
     this.finalSummary = requiredElement('final-summary');
     this.replayButton = requiredElement('replay-button');
+    this.menuButton = requiredElement('menu-button');
 
     this.replayButton.addEventListener('click', () => {
       this.endScreen.hidden = true;
       onReplay();
+    });
+    this.menuButton.addEventListener('click', () => {
+      this.endScreen.hidden = true;
+      onMenu();
     });
   }
 
@@ -88,6 +94,10 @@ export class Hud {
       });
       this.raceMessageElement.textContent = `DÉPART DANS ${Math.max(1, Math.ceil(state.countdown ?? 0))}`;
     }
+  }
+
+  hideEnd(): void {
+    this.endScreen.hidden = true;
   }
 
   showEnd(standings: Standing[], bestLap: number | null): void {
