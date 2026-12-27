@@ -23,6 +23,7 @@ export function createSession(settings: RaceSettings, camera: THREE.PerspectiveC
   const scene = createScene();
   const track = new Track(scene, definition);
   const player = new PlayerCar(scene);
+  player.setDrivingAssistance(settings.assistance, settings.brakingAssist);
   const performance = DIFFICULTY_MULTIPLIERS[settings.difficulty];
   const aiCars = settings.mode === 'quick'
     ? [0, 1, 2].map((index) => new AICar(scene, track, index, {

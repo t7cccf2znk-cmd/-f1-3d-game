@@ -32,3 +32,12 @@ test('le contre-la-montre est solitaire', () => {
 test('les multiplicateurs de difficulté sont ceux demandés', () => {
   assert.deepEqual(DIFFICULTY_MULTIPLIERS, { facile: 0.92, normal: 0.96, expert: 1 });
 });
+
+test('la difficulté choisie est appliquée aux trois IA', () => {
+  const session = createSession(
+    { ...DEFAULT_RACE_SETTINGS, difficulty: 'facile' },
+    new THREE.PerspectiveCamera(),
+  );
+  assert.ok(session.aiCars.every((ai) => ai.performance === 0.92));
+  disposeSession(session);
+});

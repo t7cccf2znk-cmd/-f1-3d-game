@@ -3,17 +3,13 @@ import {
   MAX_RACE_LAPS,
   MIN_RACE_LAPS,
   type AssistanceLevel,
+  type BestTimeEntry,
   type Difficulty,
   type RaceMode,
   type RaceSettings,
 } from '../game/settings';
 import { TRACK_DEFINITIONS } from '../game/trackDefinitions';
 import { formatTime } from './hud';
-
-export interface BestTimeEntry {
-  trackId: string;
-  time: number;
-}
 
 interface MenuCallbacks {
   onStart: (settings: RaceSettings) => void;

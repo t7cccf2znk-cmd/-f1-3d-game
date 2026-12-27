@@ -11,6 +11,11 @@ export interface RaceSettings {
   mode: RaceMode;
 }
 
+export interface BestTimeEntry {
+  trackId: string;
+  time: number;
+}
+
 export const DIFFICULTY_MULTIPLIERS: Record<Difficulty, number> = {
   facile: 0.92,
   normal: 0.96,

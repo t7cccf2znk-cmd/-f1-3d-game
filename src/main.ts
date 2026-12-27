@@ -3,6 +3,7 @@ import { Input } from './engine/input';
 import { CONFIG } from './game/config';
 import { createSession, disposeSession, type GameSession } from './game/session';
 import type { RaceSettings } from './game/settings';
+import { GameStorage } from './game/storage';
 import { Hud } from './ui/hud';
 import { MenuController } from './ui/menu';
 import './style.css';
@@ -37,10 +38,12 @@ function returnToMenu(): void {
   endShown = false;
   hud.hideEnd();
   hudRoot.hidden = true;
+  menu.showBestTimes(storage.load().bestTimes);
   menu.open();
 }
 
 function startRace(settings: RaceSettings): void {
+  storage.saveSettings(settings);
   if (session) {
     disposeSession(session);
   }
@@ -51,6 +54,8 @@ function startRace(settings: RaceSettings): void {
   menu.close();
 }
 
+const storage = new GameStorage();
+const savedState = storage.load();
 const hud = new Hud(() => {
   session?.race.reset();
   endShown = false;
@@ -58,8 +63,11 @@ const hud = new Hud(() => {
 
 const menu = new MenuController({
   onStart: startRace,
+  onSettingsChange: (settings) => storage.saveSettings(settings),
+  onResetSettings: () => menu.setSettings(storage.resetSettings()),
 });
-menu.showBestTimes([]);
+menu.setSettings(savedState.settings);
+menu.showBestTimes(savedState.bestTimes);
 
 function frame(): void {
   const deltaTime = Math.min(clock.getDelta(), 0.05);
@@ -90,6 +98,10 @@ function frame(): void {
     });
 
     if (session.race.isComplete() && !endShown) {
+      if (session.race.mode === 'timeTrial' && session.race.bestLapTime !== null) {
+        const bestTimes = storage.saveBestLap(session.track.definition.id, session.race.bestLapTime);
+        menu.showBestTimes(bestTimes);
+      }
       hud.showEnd(standings, session.race.bestLapTime);
       endShown = true;
     }
