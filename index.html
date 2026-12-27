@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#171a21" />
+    <title>F1 3D — Phase 1</title>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="hud" aria-label="Tableau de bord de course">
+      <section class="hud-panel hud-lap">
+        <span id="lap">TOUR 1/3</span>
+        <strong id="current-time">00:00.000</strong>
+      </section>
+
+      <section class="hud-panel hud-position">
+        <span>POSITION</span>
+        <strong id="position">1/4</strong>
+      </section>
+
+      <section class="hud-panel hud-speed">
+        <div><strong id="speed">0</strong><span> km/h</span></div>
+        <div>Dernier tour : <span id="last-lap">--:--.---</span></div>
+        <div>Meilleur tour : <span id="best-lap">--:--.---</span></div>
+      </section>
+
+      <div class="controls-help">
+        ↑/W accélérer · ↓/S freiner · ←/→ braquer · R replacer · C caméra
+      </div>
+    </div>
+
+    <div id="end-screen" class="end-screen" hidden>
+      <section class="end-card" aria-labelledby="end-title">
+        <h1 id="end-title">Course terminée</h1>
+        <ol id="final-classification"></ol>
+        <p id="final-summary"></p>
+        <button id="replay-button" type="button">Rejouer</button>
+      </section>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
