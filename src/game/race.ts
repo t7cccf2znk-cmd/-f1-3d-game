@@ -3,15 +3,25 @@ import type { Input } from '../engine/input';
 import type { AICar, VehicleReference } from './ai';
 import type { PlayerCar } from './car';
 import { CONFIG } from './config';
+import { DEFAULT_RACE_SETTINGS, type RaceMode, type RaceSettings } from './settings';
 import type { Track } from './track';
+
+export type RacePhase = 'countdown' | 'racing';
+
+export interface RaceManagerOptions {
+  settings?: RaceSettings;
+  countdown?: boolean;
+}
 
 export interface Standing {
   name: string;
+  team: string;
   position: number;
   lap: number;
   finished: boolean;
   finishTime: number | null;
   bestLapTime: number | null;
+  gapToWinner: number | null;
   isPlayer: boolean;
   progress: number;
 }
@@ -26,6 +36,9 @@ export class RaceManager {
   readonly track: Track;
   readonly player: PlayerCar;
   readonly aiCars: readonly AICar[];
+  readonly settings: RaceSettings;
+  readonly totalLaps: number;
+  readonly mode: RaceMode;
   elapsedTime = 0;
   currentLapTime = 0;
   lastLapTime: number | null = null;
@@ -34,18 +47,47 @@ export class RaceManager {
   private nextCheckpoint = 0;
   private lastCheckpointSample = 0;
   private readonly previousPlayerPosition: THREE.Vector3;
+  private readonly countdownEnabled: boolean;
+  private countdownRemaining: number = CONFIG.race.countdownDuration;
+  private currentPhase: RacePhase = 'countdown';
   private complete = false;
 
-  constructor(track: Track, player: PlayerCar, aiCars: readonly AICar[]) {
+  constructor(
+    track: Track,
+    player: PlayerCar,
+    aiCars: readonly AICar[],
+    options: RaceManagerOptions = {},
+  ) {
     this.track = track;
     this.player = player;
     this.aiCars = aiCars;
+    this.settings = options.settings ?? {
+      ...DEFAULT_RACE_SETTINGS,
+      laps: CONFIG.race.laps,
+      assistance: 'off',
+    };
+    this.totalLaps = this.settings.laps;
+    this.mode = this.settings.mode;
+    this.countdownEnabled = options.countdown ?? false;
     this.previousPlayerPosition = this.player.position.clone();
+    for (const ai of this.aiCars) {
+      ai.setTotalLaps(this.totalLaps);
+    }
     this.reset();
   }
 
   update(deltaTime: number, input: Input): void {
     if (this.complete) {
+      return;
+    }
+
+    if (this.currentPhase === 'countdown') {
+      this.countdownRemaining = Math.max(0, this.countdownRemaining - deltaTime);
+      if (this.countdownRemaining === 0) {
+        this.currentPhase = 'racing';
+        this.elapsedTime = 0;
+        this.currentLapTime = 0;
+      }
       return;
     }
 
@@ -63,13 +105,16 @@ export class RaceManager {
     this.player.lap = this.lap;
     this.detectPlayerGates();
 
-    if (this.player.finished && this.aiCars.every((ai) => ai.finished)) {
+    if (
+      this.player.finished
+      && (this.mode === 'timeTrial' || this.aiCars.every((ai) => ai.finished))
+    ) {
       this.complete = true;
     }
   }
 
   resetPlayerToLastCheckpoint(): void {
-    if (this.player.finished) {
+    if (this.player.finished || this.currentPhase === 'countdown') {
       return;
     }
     const sample = this.track.samples[this.lastCheckpointSample];
@@ -87,8 +132,11 @@ export class RaceManager {
     this.nextCheckpoint = 0;
     this.lastCheckpointSample = 0;
     this.complete = false;
+    this.currentPhase = this.countdownEnabled ? 'countdown' : 'racing';
+    this.countdownRemaining = CONFIG.race.countdownDuration;
 
-    const playerPose = this.track.getPoseAtDistance(0, CONFIG.race.playerGridOffset);
+    const gridOffset = this.aiCars.length === 0 ? 0 : CONFIG.race.playerGridOffset;
+    const playerPose = this.track.getPoseAtDistance(0, gridOffset);
     this.player.reset(playerPose);
     this.player.lap = 1;
     this.player.finished = false;
@@ -104,6 +152,25 @@ export class RaceManager {
 
   isComplete(): boolean {
     return this.complete;
+  }
+
+  get phase(): RacePhase {
+    return this.currentPhase;
+  }
+
+  get startLights(): number {
+    if (this.currentPhase !== 'countdown') {
+      return 0;
+    }
+    const elapsed = CONFIG.race.countdownDuration - this.countdownRemaining;
+    return Math.min(
+      CONFIG.race.startLights,
+      Math.max(0, Math.floor(elapsed)),
+    );
+  }
+
+  get countdown(): number {
+    return this.countdownRemaining;
   }
 
   getStandings(): Standing[] {
@@ -131,13 +198,21 @@ export class RaceManager {
       return b.progress - a.progress;
     });
 
+    const winnerTime = entries.find((entry) => entry.participant.finished)?.participant.finishTime ?? null;
+
     return entries.map((entry, index) => ({
       name: entry.participant.name,
+      team: entry.participant.team,
       position: index + 1,
       lap: entry.participant.lap,
       finished: entry.participant.finished,
       finishTime: entry.participant.finishTime,
       bestLapTime: entry.participant.bestLapTime,
+      gapToWinner: entry.participant.finished
+        && winnerTime !== null
+        && entry.participant.finishTime !== null
+        ? Math.max(0, entry.participant.finishTime - winnerTime)
+        : null,
       isPlayer: entry.isPlayer,
       progress: entry.progress,
     }));
@@ -186,7 +261,7 @@ export class RaceManager {
     this.player.lastLapTime = lapTime;
     this.player.bestLapTime = this.bestLapTime;
 
-    if (this.lap >= CONFIG.race.laps) {
+    if (this.lap >= this.totalLaps) {
       this.player.finished = true;
       this.player.finishTime = this.elapsedTime;
       return;

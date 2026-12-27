@@ -98,6 +98,7 @@ export function updateCarVisual(visual: CarVisual, speed: number, steerAngle: nu
 
 export class PlayerCar {
   readonly name = 'Vous';
+  readonly team = 'Écurie Rouge';
   readonly visual: CarVisual;
   readonly position = new THREE.Vector3();
   heading = 0;

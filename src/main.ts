@@ -47,7 +47,7 @@ scene.add(sun.target);
 const track = new Track(scene);
 const player = new PlayerCar(scene);
 const aiCars = CONFIG.ai.performance.map((_, index) => new AICar(scene, track, index));
-const race = new RaceManager(track, player, aiCars);
+const race = new RaceManager(track, player, aiCars, { countdown: true });
 const input = new Input();
 const cameraRig = new CameraRig(camera, track);
 let endShown = false;
@@ -73,13 +73,16 @@ function frame(): void {
   cameraRig.update(player, deltaTime);
   hud.update({
     lap: race.lap,
-    totalLaps: CONFIG.race.laps,
+    totalLaps: race.totalLaps,
     currentTime: race.currentLapTime,
     lastLap: race.lastLapTime,
     bestLap: race.bestLapTime,
     speed: player.speedKmh,
     position: standings.find((standing) => standing.isPlayer)?.position ?? 1,
     totalRacers: standings.length,
+    phase: race.phase,
+    startLights: race.startLights,
+    countdown: race.countdown,
   });
 
   if (race.isComplete() && !endShown) {
