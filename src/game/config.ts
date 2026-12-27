@@ -5,6 +5,9 @@ export const CONFIG = {
     curbWidth: 0.8,
     curbThreshold: 0.012,
     groundSize: 2200,
+    checkpointTolerance: 0.25,
+    checkpointDistanceTolerance: 12,
+    reentryTolerance: 1.5,
   },
   car: {
     maxSpeed: 320 / 3.6,
