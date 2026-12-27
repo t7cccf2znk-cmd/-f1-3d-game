@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Input } from '../engine/input';
-import { clamp, damp } from '../engine/math';
+import { clamp, damp, lerp } from '../engine/math';
 import { CONFIG } from './config';
+import type { AssistanceLevel } from './settings';
 import type { Track, TrackPose } from './track';
 
 export interface CarVisual {
@@ -98,6 +99,7 @@ export function updateCarVisual(visual: CarVisual, speed: number, steerAngle: nu
 
 export class PlayerCar {
   readonly name = 'Vous';
+  readonly team = 'Écurie Rouge';
   readonly visual: CarVisual;
   readonly position = new THREE.Vector3();
   heading = 0;
@@ -113,6 +115,8 @@ export class PlayerCar {
   finishTime: number | null = null;
   lastLapTime: number | null = null;
   bestLapTime: number | null = null;
+  assistance: AssistanceLevel = 'off';
+  brakingAssist = true;
 
   constructor(scene: THREE.Scene) {
     this.visual = createCarVisual(0xd32f2f);
@@ -144,6 +148,11 @@ export class PlayerCar {
     this.syncVisual();
   }
 
+  setDrivingAssistance(level: AssistanceLevel, brakingAssist: boolean): void {
+    this.assistance = level;
+    this.brakingAssist = brakingAssist;
+  }
+
   update(deltaTime: number, input: Input, track: Track): void {
     const nearest = track.nearest(this.position);
     this.trackDistance = nearest.distance;
@@ -151,14 +160,54 @@ export class PlayerCar {
     this.onTrack = nearest.onTrack;
 
     const throttle = !this.finished && input.isDown('ArrowUp', 'KeyW');
-    const braking = this.finished || input.isDown('ArrowDown', 'KeyS');
-    const steerTarget = this.finished
+    let braking = this.finished || input.isDown('ArrowDown', 'KeyS');
+    let brakeStrength = 1;
+    let steerTarget = this.finished
       ? 0
       : Number(input.isDown('ArrowRight', 'KeyD')) - Number(input.isDown('ArrowLeft', 'KeyA'));
+    const stability = this.assistance === 'full' ? 1 : this.assistance === 'normal' ? 0.35 : 0;
+
+    if (!this.finished && this.assistance !== 'off') {
+      const guidancePose = track.getPoseAtDistance(nearest.distance + Math.max(8, this.speed * 0.5));
+      const dx = guidancePose.position.x - this.position.x;
+      const dz = guidancePose.position.z - this.position.z;
+      const desiredHeading = Math.atan2(dx, dz);
+      const headingError = Math.atan2(
+        Math.sin(desiredHeading - this.heading),
+        Math.cos(desiredHeading - this.heading),
+      );
+      const guidance = clamp(headingError * 2, -1, 1);
+      steerTarget = lerp(steerTarget, guidance, this.assistance === 'full' ? 0.65 : 0.2);
+    }
     this.steering = damp(this.steering, steerTarget, CONFIG.car.steeringResponse, deltaTime);
 
+    if (
+      !braking
+      && !this.finished
+      && this.assistance !== 'off'
+      && (this.assistance === 'full' || this.brakingAssist)
+    ) {
+      const cornerPose = track.getPoseAtDistance(nearest.distance + Math.max(15, this.speed * 1.2));
+      const currentCornerSpeed = Math.sqrt(
+        CONFIG.car.maxLateralAcceleration / Math.max(Math.abs(nearest.sample.curvature), 0.001),
+      );
+      const lookaheadCornerSpeed = Math.sqrt(
+        CONFIG.car.maxLateralAcceleration / Math.max(Math.abs(cornerPose.curvature), 0.001),
+      );
+      const cornerSpeed = Math.min(currentCornerSpeed, lookaheadCornerSpeed);
+      const overspeed = this.speed / Math.max(cornerSpeed, 1);
+      if (overspeed > 1.05) {
+        braking = true;
+        brakeStrength = clamp(
+          (overspeed - 1) * 0.8,
+          0.15,
+          this.assistance === 'full' ? 1 : 0.45,
+        );
+      }
+    }
+
     if (braking) {
-      this.speed = Math.max(0, this.speed - CONFIG.car.brakeDeceleration * deltaTime);
+      this.speed = Math.max(0, this.speed - CONFIG.car.brakeDeceleration * brakeStrength * deltaTime);
     } else if (this.onTrack) {
       if (throttle) {
         const power = Math.max(0, 1 - this.speed / CONFIG.car.maxSpeed);
@@ -194,16 +243,17 @@ export class PlayerCar {
     // Le clamp de g latéral produit le sous-virage : la voiture continue tout droit au lieu de pivoter.
     const limitedYawRate = clamp(desiredYawRate, -maximumYawRate, maximumYawRate);
     this.yawRate = clamp(
-      damp(this.yawRate, limitedYawRate, CONFIG.car.yawResponse, deltaTime),
+      damp(this.yawRate, limitedYawRate, CONFIG.car.yawResponse + stability * 4, deltaTime),
       -maximumYawRate,
       maximumYawRate,
     );
     this.heading += this.yawRate * deltaTime;
 
+    const slipLimit = CONFIG.car.maxSlipAngle * (1 - stability * 0.55);
     const targetSlip = clamp(
-      -(desiredYawRate - this.yawRate) * this.speed * 0.018,
-      -CONFIG.car.maxSlipAngle,
-      CONFIG.car.maxSlipAngle,
+      -(desiredYawRate - this.yawRate) * this.speed * 0.018 * (1 - stability * 0.65),
+      -slipLimit,
+      slipLimit,
     );
     this.slipAngle = damp(this.slipAngle, targetSlip, CONFIG.car.slipResponse, deltaTime);
     const movementHeading = this.heading + this.slipAngle;

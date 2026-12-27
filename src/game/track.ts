@@ -1,30 +1,7 @@
 import * as THREE from 'three';
 import { lerp, wrap } from '../engine/math';
 import { CONFIG } from './config';
-
-const CONTROL_POINTS: readonly (readonly [number, number])[] = [
-  [-80, -120],
-  [0, -120],
-  [80, -120],
-  [160, -120],
-  [200, -80],
-  [200, 0],
-  [160, 40],
-  [200, 80],
-  [200, 160],
-  [160, 200],
-  [80, 200],
-  [40, 160],
-  [0, 200],
-  [-80, 200],
-  [-160, 200],
-  [-200, 160],
-  [-200, 80],
-  [-160, 40],
-  [-200, 0],
-  [-200, -80],
-  [-160, -120],
-];
+import { TRACK_DEFINITIONS, type TrackDefinition } from './trackDefinitions';
 
 export interface TrackSample {
   position: THREE.Vector3;
@@ -55,9 +32,11 @@ export class Track {
   readonly samples: TrackSample[];
   readonly length: number;
   readonly checkpoints: number[];
+  readonly definition: TrackDefinition;
 
-  constructor(scene: THREE.Scene) {
-    const points = CONTROL_POINTS.map(([x, z]) => new THREE.Vector3(x, 0, z));
+  constructor(scene: THREE.Scene, definition: TrackDefinition = TRACK_DEFINITIONS[0]) {
+    this.definition = definition;
+    const points = definition.controlPoints.map(([x, z]) => new THREE.Vector3(x, 0, z));
     this.curve = new THREE.CatmullRomCurve3(points, true, 'catmullrom', 0.5);
     this.length = this.curve.getLength();
     this.samples = [];
