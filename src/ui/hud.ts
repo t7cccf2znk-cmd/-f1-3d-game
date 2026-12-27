@@ -29,6 +29,17 @@ export function formatTime(value: number | null): string {
   return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${milliseconds.toString().padStart(3, '0')}`;
 }
 
+export function resultTimeLabel(standing: Standing): string {
+  return standing.dnf ? 'Abandon' : formatTime(standing.finishTime);
+}
+
+export function resultGapLabel(standing: Standing): string {
+  if (standing.dnf) {
+    return 'DNF';
+  }
+  return standing.position === 1 ? 'Vainqueur' : `Écart : +${formatTime(standing.gapToWinner)}`;
+}
+
 export class Hud {
   private readonly lapElement: HTMLElement;
   private readonly currentTimeElement: HTMLElement;
@@ -74,9 +85,11 @@ export class Hud {
       const item = document.createElement('li');
       const name = document.createElement('span');
       const time = document.createElement('span');
+      const gap = document.createElement('span');
       name.textContent = standing.name;
-      time.textContent = formatTime(standing.finishTime);
-      item.append(name, time);
+      time.textContent = resultTimeLabel(standing);
+      gap.textContent = resultGapLabel(standing);
+      item.append(name, time, gap);
       this.finalClassification.append(item);
     }
 
