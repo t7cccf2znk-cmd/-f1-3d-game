@@ -6,6 +6,7 @@ import { PlayerCar } from './game/car';
 import { CONFIG } from './game/config';
 import { RaceManager } from './game/race';
 import { Track } from './game/track';
+import { RaceTelemetry } from './game/telemetry';
 import { Hud } from './ui/hud';
 import './style.css';
 
@@ -48,6 +49,7 @@ const track = new Track(scene);
 const player = new PlayerCar(scene);
 const aiCars = CONFIG.ai.performance.map((_, index) => new AICar(scene, track, index));
 const race = new RaceManager(track, player, aiCars);
+const telemetry = new RaceTelemetry(race, CONFIG.race.laps);
 const input = new Input();
 const cameraRig = new CameraRig(camera, track);
 let endShown = false;
@@ -70,6 +72,7 @@ function frame(): void {
 
   race.update(deltaTime, input);
   const standings = race.getStandings();
+  telemetry.update(standings);
   cameraRig.update(player, deltaTime);
   hud.update({
     lap: race.lap,

@@ -35,6 +35,7 @@ export class RaceManager {
   private lastCheckpointSample = 0;
   private readonly previousPlayerPosition: THREE.Vector3;
   private complete = false;
+  private completedLapCount = 0;
 
   constructor(track: Track, player: PlayerCar, aiCars: readonly AICar[]) {
     this.track = track;
@@ -87,6 +88,7 @@ export class RaceManager {
     this.nextCheckpoint = 0;
     this.lastCheckpointSample = 0;
     this.complete = false;
+    this.completedLapCount = 0;
 
     const playerPose = this.track.getPoseAtDistance(0, CONFIG.race.playerGridOffset);
     this.player.reset(playerPose);
@@ -104,6 +106,14 @@ export class RaceManager {
 
   isComplete(): boolean {
     return this.complete;
+  }
+
+  get checkpointProgress(): number {
+    return this.nextCheckpoint;
+  }
+
+  get lapCompletionCount(): number {
+    return this.completedLapCount;
   }
 
   getStandings(): Standing[] {
@@ -181,6 +191,7 @@ export class RaceManager {
 
   private completeLap(): void {
     const lapTime = this.currentLapTime;
+    this.completedLapCount += 1;
     this.lastLapTime = lapTime;
     this.bestLapTime = this.bestLapTime === null ? lapTime : Math.min(this.bestLapTime, lapTime);
     this.player.lastLapTime = lapTime;
