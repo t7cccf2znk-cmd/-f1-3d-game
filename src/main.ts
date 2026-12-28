@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CameraRig } from './engine/camera';
 import { Input } from './engine/input';
+import { FrameTimer } from './engine/frameTimer';
 import { AICar } from './game/ai';
 import { PlayerCar } from './game/car';
 import { CONFIG } from './game/config';
@@ -56,10 +57,17 @@ const hud = new Hud(() => {
   endShown = false;
 });
 
-const clock = new THREE.Clock();
+const frameTimer = new FrameTimer();
+
+document.addEventListener('visibilitychange', () => {
+  const hidden = document.hidden;
+  frameTimer.setPaused(hidden);
+  race.setPaused(hidden);
+});
 
 function frame(): void {
-  const deltaTime = Math.min(clock.getDelta(), 0.05);
+  const realDeltaTime = frameTimer.getDelta();
+  const cameraDeltaTime = Math.min(realDeltaTime, 0.05);
 
   if (input.wasPressed('KeyC')) {
     cameraRig.toggle();
@@ -68,13 +76,13 @@ function frame(): void {
     race.resetPlayerToLastCheckpoint();
   }
 
-  race.update(deltaTime, input);
+  race.update(realDeltaTime, input);
   const standings = race.getStandings();
-  cameraRig.update(player, deltaTime);
+  cameraRig.update(player, cameraDeltaTime);
   hud.update({
     lap: race.lap,
     totalLaps: CONFIG.race.laps,
-    currentTime: race.currentLapTime,
+    currentTime: race.displayCurrentLapTime,
     lastLap: race.lastLapTime,
     bestLap: race.bestLapTime,
     speed: player.speedKmh,

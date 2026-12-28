@@ -168,12 +168,14 @@ export class PlayerCar {
         this.speed = Math.max(0, this.speed - drag * deltaTime);
       }
     } else {
-      this.speed = Math.max(0, this.speed - CONFIG.car.grassDeceleration * deltaTime);
       if (throttle && this.speed < CONFIG.car.grassMaxSpeed) {
+        const power = Math.max(0, 1 - this.speed / CONFIG.car.grassMaxSpeed);
         this.speed = Math.min(
           CONFIG.car.grassMaxSpeed,
-          this.speed + CONFIG.car.maxAcceleration * CONFIG.car.grassGripMultiplier * deltaTime,
+          this.speed + CONFIG.car.maxAcceleration * CONFIG.car.grassGripMultiplier * power * deltaTime,
         );
+      } else {
+        this.speed = Math.max(0, this.speed - CONFIG.car.grassDeceleration * deltaTime);
       }
     }
 
