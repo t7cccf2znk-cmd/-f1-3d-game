@@ -5,6 +5,7 @@ import { CONFIG } from './game/config';
 import { createSession, disposeSession, type GameSession } from './game/session';
 import type { RaceSettings } from './game/settings';
 import { GameStorage } from './game/storage';
+import { updateRaceDressingAnimations } from './game/racedressing';
 import { Hud } from './ui/hud';
 import { MenuController } from './ui/menu';
 import './style.css';
@@ -79,6 +80,7 @@ document.addEventListener('visibilitychange', () => {
 function frame(): void {
   const realDeltaTime = frameTimer.getDelta();
   const deltaTime = Math.min(realDeltaTime, 0.05);
+  updateRaceDressingAnimations(performance.now() / 1000);
 
   if (session) {
     if (input.wasPressed('KeyC')) {
