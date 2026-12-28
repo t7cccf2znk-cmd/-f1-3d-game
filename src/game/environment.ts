@@ -389,7 +389,7 @@ function buildTrees(
   scene.add(leaves);
 }
 
-function buildRocks(scene: THREE.Scene, placements: ScatterPlacement[]): void {
+function buildRocks(scene: THREE.Scene, placements: ScatterPlacement[], scaleFactor = 1): void {
   if (placements.length === 0) {
     return;
   }
@@ -402,11 +402,11 @@ function buildRocks(scene: THREE.Scene, placements: ScatterPlacement[]): void {
       new THREE.Euler(0, placement.rotation, 0),
     );
     const position = placement.position.clone();
-    position.y = placement.scale * 0.35;
+    position.y = placement.scale * 0.35 * scaleFactor;
     const scale = new THREE.Vector3(
-      placement.scale * 1.6,
-      placement.scale * 0.9,
-      placement.scale * 1.3,
+      placement.scale * 1.6 * scaleFactor,
+      placement.scale * 0.9 * scaleFactor,
+      placement.scale * 1.3 * scaleFactor,
     );
     rocks.setMatrixAt(index, new THREE.Matrix4().compose(position, quaternion, scale));
   });
@@ -416,14 +416,60 @@ function buildRocks(scene: THREE.Scene, placements: ScatterPlacement[]): void {
   scene.add(rocks);
 }
 
+const VEGETATION_DENSITY: Record<VegetationKind, { near: number; far: number }> = {
+  park: { near: 8, far: 22 },
+  mediterranean: { near: 6, far: 19 },
+  forest: { near: 30, far: 150 },
+  desert: { near: 4, far: 6 },
+};
+
+function buildUnderbrush(scene: THREE.Scene, track: Track, kind: VegetationKind): void {
+  const count = kind === 'forest' ? 160 : 60;
+  const placements = scatterPlacements(track, count, 61.7, 20, 70);
+  if (placements.length === 0) {
+    return;
+  }
+  const geometry = new THREE.SphereGeometry(1, 5, 3);
+  const material = new THREE.MeshStandardMaterial({
+    color: kind === 'forest' ? 0x3d5a35 : 0x7d8a4a,
+    roughness: 1,
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
+
+  placements.forEach((placement, index) => {
+    const quaternion = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(0, placement.rotation, 0),
+    );
+    const position = placement.position.clone();
+    position.y = placement.scale * 0.3;
+    const scale = new THREE.Vector3(
+      placement.scale * 1.4,
+      placement.scale * 0.6,
+      placement.scale * 1.4,
+    );
+    mesh.setMatrixAt(index, new THREE.Matrix4().compose(position, quaternion, scale));
+  });
+
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+
 function buildVegetation(
   scene: THREE.Scene,
   track: Track,
   style: VegetationStyle,
   kind: VegetationKind,
 ): void {
-  buildTrees(scene, scatterPlacements(track, style.trees, 11.3, 18), kind);
+  const density = VEGETATION_DENSITY[kind];
+  const nearPlacements = scatterPlacements(track, density.near, 11.3, 18, 20);
+  const farPlacements = scatterPlacements(track, density.far, 29.7, 45, 65);
+  buildTrees(scene, [...nearPlacements, ...farPlacements], kind);
   buildRocks(scene, scatterPlacements(track, style.rocks, 47.9, 18));
+  if (kind === 'desert') {
+    buildRocks(scene, scatterPlacements(track, 12, 83.3, 30, 60), 2.2);
+  } else {
+    buildUnderbrush(scene, track, kind);
+  }
 }
 
 function buildBarriers(
