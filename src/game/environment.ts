@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { noise2D } from '../engine/math';
 import { CONFIG } from './config';
 import type { Track, TrackSample } from './track';
 
@@ -219,9 +220,119 @@ function buildPaddock(
   scene.add(group);
 }
 
-function isClearOfTrack(track: Track, position: THREE.Vector3): boolean {
+function isClearOfTrack(
+  track: Track,
+  position: THREE.Vector3,
+  minLateral = CONFIG.track.width / 2 + 0.5,
+): boolean {
   const nearest = track.nearest(position);
-  return Math.abs(nearest.lateral) > CONFIG.track.width / 2 + 0.5;
+  return Math.abs(nearest.lateral) > minLateral;
+}
+
+interface VegetationStyle {
+  trees: number;
+  rocks: number;
+}
+
+const VEGETATION_STYLES: Record<string, VegetationStyle> = {
+  'grand-prix': { trees: 30, rocks: 5 },
+  cote: { trees: 25, rocks: 15 },
+  foret: { trees: 120, rocks: 10 },
+  desert: { trees: 10, rocks: 60 },
+};
+
+interface ScatterPlacement {
+  position: THREE.Vector3;
+  scale: number;
+  rotation: number;
+}
+
+function scatterPlacements(
+  track: Track,
+  count: number,
+  seed: number,
+  minLateral: number,
+): ScatterPlacement[] {
+  const placements: ScatterPlacement[] = [];
+  const sampleCount = track.samples.length;
+  let attempts = 0;
+  while (placements.length < count && attempts < count * 30) {
+    attempts += 1;
+    const sampleIndex = Math.floor(noise2D(attempts * 1.37 + seed, 7.7) * sampleCount) % sampleCount;
+    const sample = track.samples[sampleIndex];
+    const side = noise2D(attempts * 2.11 + seed, 3.3) > 0.5 ? 1 : -1;
+    const offset = minLateral + 6 + noise2D(attempts * 3.7 + seed, 9.1) * 36;
+    const position = sample.position.clone().addScaledVector(sample.normal, side * offset);
+    if (!isClearOfTrack(track, position, minLateral)) {
+      continue;
+    }
+    placements.push({
+      position,
+      scale: 0.8 + noise2D(attempts * 5.3 + seed, 2.2) * 0.7,
+      rotation: noise2D(attempts * 7.9 + seed, 4.4) * Math.PI * 2,
+    });
+  }
+  return placements;
+}
+
+function buildTrees(scene: THREE.Scene, placements: ScatterPlacement[]): void {
+  if (placements.length === 0) {
+    return;
+  }
+  const trunkGeometry = new THREE.CylinderGeometry(0.22, 0.32, 2, 6);
+  const leavesGeometry = new THREE.ConeGeometry(1.7, 4.2, 7);
+  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x5d4632, roughness: 1 });
+  const leavesMaterial = new THREE.MeshStandardMaterial({ color: 0x2f5d34, roughness: 1 });
+  const trunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, placements.length);
+  const leaves = new THREE.InstancedMesh(leavesGeometry, leavesMaterial, placements.length);
+
+  placements.forEach((placement, index) => {
+    const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, placement.rotation, 0));
+    const scale = new THREE.Vector3(placement.scale, placement.scale, placement.scale);
+    const trunkPosition = placement.position.clone();
+    trunkPosition.y = placement.scale;
+    trunks.setMatrixAt(index, new THREE.Matrix4().compose(trunkPosition, quaternion, scale));
+    const leavesPosition = placement.position.clone();
+    leavesPosition.y = placement.scale * 3.7;
+    leaves.setMatrixAt(index, new THREE.Matrix4().compose(leavesPosition, quaternion, scale));
+  });
+
+  trunks.castShadow = true;
+  leaves.castShadow = true;
+  scene.add(trunks);
+  scene.add(leaves);
+}
+
+function buildRocks(scene: THREE.Scene, placements: ScatterPlacement[]): void {
+  if (placements.length === 0) {
+    return;
+  }
+  const geometry = new THREE.DodecahedronGeometry(1, 0);
+  const material = new THREE.MeshStandardMaterial({ color: 0x8a8378, roughness: 1 });
+  const rocks = new THREE.InstancedMesh(geometry, material, placements.length);
+
+  placements.forEach((placement, index) => {
+    const quaternion = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(0, placement.rotation, 0),
+    );
+    const position = placement.position.clone();
+    position.y = placement.scale * 0.35;
+    const scale = new THREE.Vector3(
+      placement.scale * 1.6,
+      placement.scale * 0.9,
+      placement.scale * 1.3,
+    );
+    rocks.setMatrixAt(index, new THREE.Matrix4().compose(position, quaternion, scale));
+  });
+
+  rocks.castShadow = true;
+  rocks.receiveShadow = true;
+  scene.add(rocks);
+}
+
+function buildVegetation(scene: THREE.Scene, track: Track, style: VegetationStyle): void {
+  buildTrees(scene, scatterPlacements(track, style.trees, 11.3, 18));
+  buildRocks(scene, scatterPlacements(track, style.rocks, 47.9, 18));
 }
 
 function buildBarriers(
@@ -361,4 +472,6 @@ export function buildEnvironment(scene: THREE.Scene, track: Track): void {
   buildPaddock(scene, box, materials, track.samples[0], 1, style);
   buildBarriers(scene, track, box, materials.barrier);
   buildDirectionBoards(scene, track, box, materials.panel, materials.concreteDark);
+  const vegetation = VEGETATION_STYLES[track.definition.id] ?? VEGETATION_STYLES['grand-prix'];
+  buildVegetation(scene, track, vegetation);
 }
