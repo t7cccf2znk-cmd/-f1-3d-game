@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { lerp, wrap } from '../engine/math';
 import { CONFIG } from './config';
+import { buildEnvironment } from './environment';
 import { TRACK_DEFINITIONS, type TrackDefinition } from './trackDefinitions';
 
 export interface TrackSample {
@@ -68,6 +69,7 @@ export class Track {
     this.computeCurvature();
     this.checkpoints = [0.25, 0.5, 0.75].map((fraction) => Math.round(fraction * count) % count);
     this.buildMeshes(scene);
+    buildEnvironment(scene, this);
   }
 
   private computeCurvature(): void {
