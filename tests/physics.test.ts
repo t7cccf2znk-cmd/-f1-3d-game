@@ -18,6 +18,7 @@ const none = makeInput();
 const throttle = makeInput('ArrowUp');
 const brake = makeInput('ArrowDown');
 const throttleAndSteer = makeInput('ArrowUp', 'ArrowRight');
+const throttleAndLeft = makeInput('ArrowUp', 'ArrowLeft');
 
 function createCar(lateral = 0): { car: PlayerCar; track: Track } {
   const scene = new THREE.Scene();
@@ -31,6 +32,17 @@ function keepOnTrack(car: PlayerCar, track: Track): void {
   const pose = track.getPoseAtDistance(0);
   car.position.copy(pose.position);
   car.heading = Math.atan2(pose.tangent.x, pose.tangent.z);
+}
+
+function chaseScreenRight(car: PlayerCar): THREE.Vector3 {
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.copy(car.position).addScaledVector(car.forward, -7);
+  camera.position.y += 3;
+  const target = car.position.clone().addScaledVector(car.forward, 7);
+  target.y = 1;
+  camera.lookAt(target);
+  camera.updateMatrixWorld();
+  return new THREE.Vector3(1, 0, 0).transformDirection(camera.matrixWorld);
 }
 
 test('l’accélération respecte la courbe de puissance et la vitesse maximale', () => {
@@ -125,6 +137,25 @@ test('sans accélérateur, l’herbe ralentit la voiture', () => {
 
   assert.ok(car.speed >= 0);
   assert.ok(car.speed < 20);
+});
+
+test('les commandes gauche et droite tournent dans le sens écran attendu', () => {
+  const left = createCar();
+  const right = createCar();
+  left.car.speed = 20;
+  right.car.speed = 20;
+  const leftInitialForward = left.car.forward;
+  const rightInitialForward = right.car.forward;
+  const leftScreenRight = chaseScreenRight(left.car);
+  const rightScreenRight = chaseScreenRight(right.car);
+
+  left.car.update(1 / 60, throttleAndLeft, left.track);
+  right.car.update(1 / 60, throttleAndSteer, right.track);
+
+  const leftTurn = left.car.forward.sub(leftInitialForward);
+  const rightTurn = right.car.forward.sub(rightInitialForward);
+  assert.ok(leftTurn.dot(leftScreenRight) < 0, 'ArrowLeft doit tourner à gauche à l’écran');
+  assert.ok(rightTurn.dot(rightScreenRight) > 0, 'ArrowRight doit tourner à droite à l’écran');
 });
 
 function assertClose(actual: number, expected: number): void {

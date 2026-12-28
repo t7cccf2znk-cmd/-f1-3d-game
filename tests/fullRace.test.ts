@@ -40,8 +40,8 @@ function drive(session: GameSession, input: AutopilotInput): void {
     Math.sin(desiredHeading - player.heading),
     Math.cos(desiredHeading - player.heading),
   );
-  input.left = error < -0.025;
-  input.right = error > 0.025;
+  input.left = error > 0.025;
+  input.right = error < -0.025;
 
   let targetSpeed = 32;
   for (let distance = 0; distance <= 120; distance += 6) {

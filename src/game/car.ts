@@ -183,7 +183,7 @@ export class PlayerCar {
     let brakeStrength = 1;
     let steerTarget = this.finished
       ? 0
-      : Number(input.isDown('ArrowRight', 'KeyD')) - Number(input.isDown('ArrowLeft', 'KeyA'));
+      : Number(input.isDown('ArrowLeft', 'KeyA')) - Number(input.isDown('ArrowRight', 'KeyD'));
     const stability = this.assistance === 'full' ? 1 : this.assistance === 'normal' ? 0.35 : 0;
 
     if (!this.finished && this.assistance !== 'off') {
