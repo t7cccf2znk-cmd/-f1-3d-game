@@ -14,8 +14,16 @@ interface EnvironmentMaterials {
   panel: THREE.MeshStandardMaterial;
 }
 
+type VegetationKind = 'park' | 'mediterranean' | 'forest' | 'desert';
+type RoofStyle = 'flat' | 'pitched';
+
 interface CircuitStyle {
   accentColor: number;
+  wallColor: number;
+  roofColor: number;
+  roofStyle: RoofStyle;
+  roofLightStrip: boolean;
+  vegetation: VegetationKind;
   grandstandCount: number;
   grandstandRows: number;
   grandstandLength: number;
@@ -25,6 +33,11 @@ interface CircuitStyle {
 const CIRCUIT_STYLES: Record<string, CircuitStyle> = {
   'grand-prix': {
     accentColor: 0xb03a2e,
+    wallColor: 0xb8bcc2,
+    roofColor: 0x545a63,
+    roofStyle: 'flat',
+    roofLightStrip: true,
+    vegetation: 'park',
     grandstandCount: 3,
     grandstandRows: 7,
     grandstandLength: 30,
@@ -32,6 +45,11 @@ const CIRCUIT_STYLES: Record<string, CircuitStyle> = {
   },
   cote: {
     accentColor: 0x2e6da4,
+    wallColor: 0xe8e0d0,
+    roofColor: 0xb5623c,
+    roofStyle: 'pitched',
+    roofLightStrip: false,
+    vegetation: 'mediterranean',
     grandstandCount: 2,
     grandstandRows: 5,
     grandstandLength: 24,
@@ -39,6 +57,11 @@ const CIRCUIT_STYLES: Record<string, CircuitStyle> = {
   },
   foret: {
     accentColor: 0x3d7a4f,
+    wallColor: 0x6b5a45,
+    roofColor: 0x4a3b2c,
+    roofStyle: 'pitched',
+    roofLightStrip: false,
+    vegetation: 'forest',
     grandstandCount: 2,
     grandstandRows: 5,
     grandstandLength: 22,
@@ -46,6 +69,11 @@ const CIRCUIT_STYLES: Record<string, CircuitStyle> = {
   },
   desert: {
     accentColor: 0xc27a2c,
+    wallColor: 0xcbb894,
+    roofColor: 0xa08868,
+    roofStyle: 'flat',
+    roofLightStrip: false,
+    vegetation: 'desert',
     grandstandCount: 2,
     grandstandRows: 4,
     grandstandLength: 20,
@@ -189,13 +217,41 @@ function buildPaddock(
     new THREE.Vector3(0, 5.6, -2.95),
     new THREE.Vector3(length - 2, 0.5, 0.2),
   );
-  addBox(
-    group,
-    box,
-    materials.roof,
-    new THREE.Vector3(0, 6.2, -8),
-    new THREE.Vector3(length + 2, 0.4, 12),
-  );
+  if (style.roofStyle === 'pitched') {
+    const pitchedRoof = addBox(
+      group,
+      box,
+      materials.roof,
+      new THREE.Vector3(0, 6.6, -8),
+      new THREE.Vector3(length + 2.4, 0.35, 12.6),
+    );
+    pitchedRoof.rotation.x = 0.16;
+  } else {
+    addBox(
+      group,
+      box,
+      materials.roof,
+      new THREE.Vector3(0, 6.2, -8),
+      new THREE.Vector3(length + 2, 0.4, 12),
+    );
+    if (style.roofLightStrip) {
+      addBox(
+        group,
+        box,
+        materials.accent,
+        new THREE.Vector3(0, 6.45, -2.1),
+        new THREE.Vector3(length + 2, 0.12, 0.3),
+      );
+    } else {
+      addBox(
+        group,
+        box,
+        materials.concreteDark,
+        new THREE.Vector3(0, 6.55, -2.2),
+        new THREE.Vector3(length + 2, 0.5, 0.3),
+      );
+    }
+  }
 
   const garages = 4;
   const garageWidth = (length - 4) / garages;
@@ -275,31 +331,60 @@ function scatterPlacements(
   return placements;
 }
 
-function buildTrees(scene: THREE.Scene, placements: ScatterPlacement[]): void {
+function buildTrees(
+  scene: THREE.Scene,
+  placements: ScatterPlacement[],
+  kind: VegetationKind,
+): void {
   if (placements.length === 0) {
     return;
   }
   const trunkGeometry = new THREE.CylinderGeometry(0.22, 0.32, 2, 6);
-  const leavesGeometry = new THREE.ConeGeometry(1.7, 4.2, 7);
   const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x5d4632, roughness: 1 });
-  const leavesMaterial = new THREE.MeshStandardMaterial({ color: 0x2f5d34, roughness: 1 });
-  const trunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, placements.length);
+
+  let leavesGeometry: THREE.BufferGeometry;
+  let leavesMaterial: THREE.MeshStandardMaterial;
+  let leavesHeight: number;
+  if (kind === 'mediterranean') {
+    leavesGeometry = new THREE.IcosahedronGeometry(1.6, 0);
+    leavesMaterial = new THREE.MeshStandardMaterial({ color: 0x6b7d3a, roughness: 1 });
+    leavesHeight = 2.9;
+  } else if (kind === 'desert') {
+    leavesGeometry = new THREE.SphereGeometry(1.2, 6, 4);
+    leavesMaterial = new THREE.MeshStandardMaterial({ color: 0x7a7d4a, roughness: 1 });
+    leavesHeight = 0.6;
+  } else {
+    leavesGeometry = new THREE.ConeGeometry(1.7, 4.2, 7);
+    leavesMaterial = new THREE.MeshStandardMaterial({ color: 0x2f5d34, roughness: 1 });
+    leavesHeight = 3.7;
+  }
+
+  const withTrunks = kind !== 'desert';
+  const trunks = withTrunks
+    ? new THREE.InstancedMesh(trunkGeometry, trunkMaterial, placements.length)
+    : null;
   const leaves = new THREE.InstancedMesh(leavesGeometry, leavesMaterial, placements.length);
 
   placements.forEach((placement, index) => {
     const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, placement.rotation, 0));
-    const scale = new THREE.Vector3(placement.scale, placement.scale, placement.scale);
-    const trunkPosition = placement.position.clone();
-    trunkPosition.y = placement.scale;
-    trunks.setMatrixAt(index, new THREE.Matrix4().compose(trunkPosition, quaternion, scale));
+    const scale = kind === 'desert'
+      ? new THREE.Vector3(placement.scale * 1.5, placement.scale * 0.7, placement.scale * 1.5)
+      : new THREE.Vector3(placement.scale, placement.scale, placement.scale);
+    if (trunks) {
+      const trunkPosition = placement.position.clone();
+      trunkPosition.y = placement.scale;
+      trunks.setMatrixAt(index, new THREE.Matrix4().compose(trunkPosition, quaternion, scale));
+    }
     const leavesPosition = placement.position.clone();
-    leavesPosition.y = placement.scale * 3.7;
+    leavesPosition.y = placement.scale * leavesHeight;
     leaves.setMatrixAt(index, new THREE.Matrix4().compose(leavesPosition, quaternion, scale));
   });
 
-  trunks.castShadow = true;
+  if (trunks) {
+    trunks.castShadow = true;
+    scene.add(trunks);
+  }
   leaves.castShadow = true;
-  scene.add(trunks);
   scene.add(leaves);
 }
 
@@ -330,8 +415,13 @@ function buildRocks(scene: THREE.Scene, placements: ScatterPlacement[]): void {
   scene.add(rocks);
 }
 
-function buildVegetation(scene: THREE.Scene, track: Track, style: VegetationStyle): void {
-  buildTrees(scene, scatterPlacements(track, style.trees, 11.3, 18));
+function buildVegetation(
+  scene: THREE.Scene,
+  track: Track,
+  style: VegetationStyle,
+  kind: VegetationKind,
+): void {
+  buildTrees(scene, scatterPlacements(track, style.trees, 11.3, 18), kind);
   buildRocks(scene, scatterPlacements(track, style.rocks, 47.9, 18));
 }
 
@@ -452,9 +542,9 @@ export function buildEnvironment(scene: THREE.Scene, track: Track): void {
   const style = CIRCUIT_STYLES[track.definition.id] ?? CIRCUIT_STYLES['grand-prix'];
   const box = new THREE.BoxGeometry(1, 1, 1);
   const materials: EnvironmentMaterials = {
-    concrete: new THREE.MeshStandardMaterial({ color: 0x9a9a94, roughness: 0.9 }),
+    concrete: new THREE.MeshStandardMaterial({ color: style.wallColor, roughness: 0.9 }),
     concreteDark: new THREE.MeshStandardMaterial({ color: 0x6f7278, roughness: 0.9 }),
-    roof: new THREE.MeshStandardMaterial({ color: 0x545a63, roughness: 0.8, metalness: 0.2 }),
+    roof: new THREE.MeshStandardMaterial({ color: style.roofColor, roughness: 0.8, metalness: 0.2 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x27405a, roughness: 0.25, metalness: 0.6 }),
     accent: new THREE.MeshStandardMaterial({ color: style.accentColor, roughness: 0.7 }),
     door: new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.8 }),
@@ -473,5 +563,5 @@ export function buildEnvironment(scene: THREE.Scene, track: Track): void {
   buildBarriers(scene, track, box, materials.barrier);
   buildDirectionBoards(scene, track, box, materials.panel, materials.concreteDark);
   const vegetation = VEGETATION_STYLES[track.definition.id] ?? VEGETATION_STYLES['grand-prix'];
-  buildVegetation(scene, track, vegetation);
+  buildVegetation(scene, track, vegetation, style.vegetation);
 }
