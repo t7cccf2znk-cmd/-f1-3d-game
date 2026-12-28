@@ -486,16 +486,20 @@ const VEGETATION_DENSITY: Record<VegetationKind, { near: number; far: number }> 
 };
 
 function buildUnderbrush(scene: THREE.Scene, track: Track, kind: VegetationKind): void {
-  const count = kind === 'forest' ? 160 : 60;
+  const count = kind === 'forest' ? 160 : kind === 'mediterranean' ? 60 : kind === 'park' ? 40 : 25;
   const placements = scatterPlacements(track, count, 61.7, 20, 70);
   if (placements.length === 0) {
     return;
   }
   const geometry = new THREE.SphereGeometry(1, 5, 3);
-  const material = new THREE.MeshStandardMaterial({
-    color: kind === 'forest' ? 0x3d5a35 : 0x7d8a4a,
-    roughness: 1,
-  });
+  const color = kind === 'forest'
+    ? 0x3d5a35
+    : kind === 'mediterranean'
+      ? 0x7d8a4a
+      : kind === 'park'
+        ? 0x4a6b3a
+        : 0x8a8560;
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 1 });
   const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
 
   placements.forEach((placement, index) => {
@@ -529,9 +533,8 @@ function buildVegetation(
   buildRocks(scene, scatterPlacements(track, style.rocks, 47.9, 18));
   if (kind === 'desert') {
     buildRocks(scene, scatterPlacements(track, 12, 83.3, 30, 60), 2.2);
-  } else {
-    buildUnderbrush(scene, track, kind);
   }
+  buildUnderbrush(scene, track, kind);
 }
 
 function buildBarriers(
@@ -660,18 +663,22 @@ const BACKDROP_LAYERS: Record<VegetationKind, BackdropLayer[]> = {
   park: [
     { count: 10, minDistance: 90, spread: 40, seed: 73.1, color: 0x8a8f96, scaleFactor: 1 },
     { count: 14, minDistance: 180, spread: 100, seed: 91.7, color: 0x9aa3ad, scaleFactor: 1.4 },
+    { count: 12, minDistance: 300, spread: 150, seed: 117.3, color: 0xaeb6bf, scaleFactor: 1.8 },
   ],
   mediterranean: [
     { count: 10, minDistance: 100, spread: 50, seed: 73.1, color: 0x6f8a5a, scaleFactor: 1 },
     { count: 12, minDistance: 190, spread: 90, seed: 91.7, color: 0x7d94a8, scaleFactor: 1.3 },
+    { count: 12, minDistance: 300, spread: 150, seed: 117.3, color: 0x9fb4c4, scaleFactor: 1.6 },
   ],
   forest: [
     { count: 12, minDistance: 90, spread: 50, seed: 73.1, color: 0x35543a, scaleFactor: 1 },
     { count: 14, minDistance: 180, spread: 100, seed: 91.7, color: 0x2c4632, scaleFactor: 1.4 },
+    { count: 12, minDistance: 300, spread: 150, seed: 117.3, color: 0x46604a, scaleFactor: 1.7 },
   ],
   desert: [
     { count: 8, minDistance: 100, spread: 50, seed: 73.1, color: 0xb07a4a, scaleFactor: 1 },
     { count: 10, minDistance: 190, spread: 100, seed: 91.7, color: 0xc49a6c, scaleFactor: 1.5 },
+    { count: 10, minDistance: 300, spread: 150, seed: 117.3, color: 0xd4b48c, scaleFactor: 1.8 },
   ],
 };
 
