@@ -7,6 +7,8 @@ import { CONFIG } from '../src/game/config';
 import { RaceManager } from '../src/game/race';
 import { Track } from '../src/game/track';
 import { PLAYER_TELEMETRY_ID, RaceTelemetry } from '../src/game/telemetry';
+import { createSession, disposeSession } from '../src/game/session';
+import { DEFAULT_RACE_SETTINGS } from '../src/game/settings';
 import type { Input } from '../src/engine/input';
 
 const input = {
@@ -80,6 +82,21 @@ function completeLap(race: RaceManager, telemetry: RaceTelemetry): void {
     stepFixed(race, telemetry, race.track.length - 1);
   }
   stepFixed(race, telemetry, race.track.length + 1);
+}
+
+function stepNoTelemetry(race: RaceManager, distance: number): void {
+  placePlayer(race, distance);
+  race.update(CONFIG.race.fixedTimeStep, input);
+}
+
+function completeLapSilent(race: RaceManager): void {
+  for (const gateIndex of race.track.checkpoints) {
+    const distance = race.track.samples[gateIndex].distance;
+    stepNoTelemetry(race, distance - 1);
+    stepNoTelemetry(race, distance + 1);
+  }
+  stepNoTelemetry(race, race.track.length - 1);
+  stepNoTelemetry(race, race.track.length + 1);
 }
 
 test('the adapter exposes real vehicles, standings and unavailable optional data', () => {
@@ -166,4 +183,49 @@ test('race completion produces one explicit finish event', () => {
   const finishEvents = telemetry.getEvents().filter((event) => event.type === 'raceFinished');
   assert.equal(finishEvents.length, 1);
   assert.equal(finishEvents[0].vehicleId, PLAYER_TELEMETRY_ID);
+});
+
+test('multiple sectors crossed between two updates resynchronize without invented data', () => {
+  const { race, telemetry } = createGame();
+  crossGate(race, telemetry, race.track.checkpoints[0], 1);
+  assert.equal(telemetry.getEvents().length, 1);
+
+  for (const gateIndex of race.track.checkpoints.slice(1)) {
+    const distance = race.track.samples[gateIndex].distance;
+    stepNoTelemetry(race, distance - 1);
+    stepNoTelemetry(race, distance + 1);
+  }
+
+  const snapshot = telemetry.update(race.getStandings());
+  assert.equal(snapshot.activeLaps.length, 1);
+  assert.equal(snapshot.activeLaps[0].sectors.length, 0);
+  assert.equal(snapshot.laps.length, 0);
+  assert.equal(snapshot.events.length, 0);
+  assert.equal(snapshot.vehicles.length, 4);
+  assert.equal(snapshot.standings.length, 4);
+});
+
+test('multiple laps completed between two updates resynchronize without invented data', () => {
+  const { race, telemetry } = createGame();
+  completeLap(race, telemetry);
+  assert.equal(telemetry.getSnapshot().laps.length, 1);
+
+  completeLapSilent(race);
+  completeLapSilent(race);
+
+  const snapshot = telemetry.update(race.getStandings());
+  assert.equal(snapshot.laps.length, 0);
+  assert.equal(snapshot.events.length, 0);
+  assert.equal(snapshot.activeLaps.length, 1);
+  assert.equal(snapshot.vehicles.length, 4);
+});
+
+test('session telemetry uses the real configurable lap count', () => {
+  const session = createSession(
+    { ...DEFAULT_RACE_SETTINGS, laps: 7 },
+    new THREE.PerspectiveCamera(),
+  );
+  assert.equal(session.race.totalLaps, 7);
+  assert.equal(session.telemetry.getSnapshot().totalLaps, 7);
+  disposeSession(session);
 });

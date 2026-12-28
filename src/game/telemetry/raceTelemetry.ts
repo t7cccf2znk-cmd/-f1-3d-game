@@ -42,7 +42,9 @@ export class RaceTelemetry implements TelemetryReader {
     }
 
     this.captureRaceTime();
-    this.processTiming();
+    if (this.processTiming()) {
+      return this.getSnapshot();
+    }
     this.captureVehicles();
     this.captureStandings(standings);
     this.captureRaceCompletion();
@@ -86,20 +88,22 @@ export class RaceTelemetry implements TelemetryReader {
       || this.race.lapCompletionCount < this.previousLapCompletionCount;
   }
 
-  private processTiming(): void {
+  private processTiming(): boolean {
     if (this.race.lapCompletionCount > this.previousLapCompletionCount) {
       if (this.race.lapCompletionCount !== this.previousLapCompletionCount + 1) {
-        throw new Error('Multiple lap completions require individual timing events');
+        this.resetSession();
+        return true;
       }
       this.completePlayerLap();
-      return;
+      return false;
     }
     if (this.race.checkpointProgress > this.previousCheckpointProgress) {
       if (this.race.checkpointProgress !== this.nextSector) {
-        throw new Error('Multiple sector completions require individual timing events');
+        this.resetSession();
+        return true;
       }
       this.completePlayerSector();
-      return;
+      return false;
     }
     if (this.race.checkpointProgress < this.previousCheckpointProgress) {
       throw new Error('Checkpoint progress moved backwards without a race reset');
@@ -107,6 +111,7 @@ export class RaceTelemetry implements TelemetryReader {
     if (this.race.lap !== this.previousLap) {
       throw new Error('Lap changed without a recorded lap completion');
     }
+    return false;
   }
 
   private completePlayerSector(): void {
