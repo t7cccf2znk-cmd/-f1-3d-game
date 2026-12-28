@@ -308,6 +308,7 @@ function scatterPlacements(
   count: number,
   seed: number,
   minLateral: number,
+  spread = 36,
 ): ScatterPlacement[] {
   const placements: ScatterPlacement[] = [];
   const sampleCount = track.samples.length;
@@ -317,7 +318,7 @@ function scatterPlacements(
     const sampleIndex = Math.floor(noise2D(attempts * 1.37 + seed, 7.7) * sampleCount) % sampleCount;
     const sample = track.samples[sampleIndex];
     const side = noise2D(attempts * 2.11 + seed, 3.3) > 0.5 ? 1 : -1;
-    const offset = minLateral + 6 + noise2D(attempts * 3.7 + seed, 9.1) * 36;
+    const offset = minLateral + 6 + noise2D(attempts * 3.7 + seed, 9.1) * spread;
     const position = sample.position.clone().addScaledVector(sample.normal, side * offset);
     if (!isClearOfTrack(track, position, minLateral)) {
       continue;
@@ -538,27 +539,63 @@ function buildDirectionBoards(
   }
 }
 
-function buildBackdrop(scene: THREE.Scene, track: Track, kind: VegetationKind): void {
-  const placements = scatterPlacements(track, 16, 73.1, 120);
+interface BackdropLayer {
+  count: number;
+  minDistance: number;
+  spread: number;
+  seed: number;
+  color: number;
+  scaleFactor: number;
+}
+
+const BACKDROP_LAYERS: Record<VegetationKind, BackdropLayer[]> = {
+  park: [
+    { count: 10, minDistance: 90, spread: 40, seed: 73.1, color: 0x8a8f96, scaleFactor: 1 },
+    { count: 14, minDistance: 180, spread: 100, seed: 91.7, color: 0x9aa3ad, scaleFactor: 1.4 },
+  ],
+  mediterranean: [
+    { count: 10, minDistance: 100, spread: 50, seed: 73.1, color: 0x6f8a5a, scaleFactor: 1 },
+    { count: 12, minDistance: 190, spread: 90, seed: 91.7, color: 0x7d94a8, scaleFactor: 1.3 },
+  ],
+  forest: [
+    { count: 12, minDistance: 90, spread: 50, seed: 73.1, color: 0x35543a, scaleFactor: 1 },
+    { count: 14, minDistance: 180, spread: 100, seed: 91.7, color: 0x2c4632, scaleFactor: 1.4 },
+  ],
+  desert: [
+    { count: 8, minDistance: 100, spread: 50, seed: 73.1, color: 0xb07a4a, scaleFactor: 1 },
+    { count: 10, minDistance: 190, spread: 100, seed: 91.7, color: 0xc49a6c, scaleFactor: 1.5 },
+  ],
+};
+
+function buildBackdropLayer(
+  scene: THREE.Scene,
+  track: Track,
+  kind: VegetationKind,
+  layer: BackdropLayer,
+): void {
+  const placements = scatterPlacements(
+    track,
+    layer.count,
+    layer.seed,
+    layer.minDistance,
+    layer.spread,
+  );
   if (placements.length === 0) {
     return;
   }
-  let geometry: THREE.BufferGeometry;
-  let material: THREE.MeshStandardMaterial;
 
+  let geometry: THREE.BufferGeometry;
   if (kind === 'desert') {
     geometry = new THREE.CylinderGeometry(1, 1.25, 1, 6);
-    material = new THREE.MeshStandardMaterial({ color: 0xb07a4a, roughness: 1 });
-  } else if (kind === 'forest') {
-    geometry = new THREE.SphereGeometry(1, 8, 5);
-    material = new THREE.MeshStandardMaterial({ color: 0x35543a, roughness: 1 });
-  } else if (kind === 'mediterranean') {
-    geometry = new THREE.SphereGeometry(1, 8, 5);
-    material = new THREE.MeshStandardMaterial({ color: 0x7d94a8, roughness: 1 });
-  } else {
+  } else if (kind === 'park') {
     geometry = new THREE.BoxGeometry(1, 1, 1);
-    material = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.9 });
+  } else {
+    geometry = new THREE.SphereGeometry(1, 8, 5);
   }
+  const material = new THREE.MeshStandardMaterial({
+    color: layer.color,
+    roughness: kind === 'park' ? 0.9 : 1,
+  });
 
   const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
   placements.forEach((placement, index) => {
@@ -566,16 +603,23 @@ function buildBackdrop(scene: THREE.Scene, track: Track, kind: VegetationKind): 
     const position = placement.position.clone();
     let scale: THREE.Vector3;
     if (kind === 'desert') {
-      const height = 12 + placement.scale * 12;
-      scale = new THREE.Vector3(18 + placement.scale * 14, height, 18 + placement.scale * 14);
+      const height = (12 + placement.scale * 12) * layer.scaleFactor;
+      const width = (18 + placement.scale * 14) * layer.scaleFactor;
+      scale = new THREE.Vector3(width, height, width);
       position.y = height / 2 - 2;
     } else if (kind === 'park') {
-      const height = 14 + placement.scale * 16;
-      scale = new THREE.Vector3(7 + placement.scale * 5, height, 7 + placement.scale * 5);
+      const height = (14 + placement.scale * 16) * layer.scaleFactor;
+      const width = (7 + placement.scale * 5) * layer.scaleFactor;
+      scale = new THREE.Vector3(width, height, width);
       position.y = height / 2;
+    } else if (kind === 'mediterranean') {
+      const width = (32 + placement.scale * 26) * layer.scaleFactor;
+      const height = (8 + placement.scale * 6) * layer.scaleFactor;
+      scale = new THREE.Vector3(width, height, width);
+      position.y = -height * 0.35;
     } else {
-      const width = 26 + placement.scale * 24;
-      const height = 10 + placement.scale * 10;
+      const width = (26 + placement.scale * 24) * layer.scaleFactor;
+      const height = (12 + placement.scale * 12) * layer.scaleFactor;
       scale = new THREE.Vector3(width, height, width);
       position.y = -height * 0.35;
     }
@@ -583,6 +627,12 @@ function buildBackdrop(scene: THREE.Scene, track: Track, kind: VegetationKind): 
   });
   mesh.receiveShadow = true;
   scene.add(mesh);
+}
+
+function buildBackdrop(scene: THREE.Scene, track: Track, kind: VegetationKind): void {
+  for (const layer of BACKDROP_LAYERS[kind]) {
+    buildBackdropLayer(scene, track, kind, layer);
+  }
 }
 
 function buildLandmark(
