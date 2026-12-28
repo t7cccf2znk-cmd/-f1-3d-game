@@ -90,6 +90,7 @@ function frame(): void {
 
     session.race.update(realDeltaTime, input);
     const standings = session.race.getStandings();
+    session.telemetry.update(standings);
     session.cameraRig.update(session.player, deltaTime);
     hud.update({
       lap: session.race.lap,

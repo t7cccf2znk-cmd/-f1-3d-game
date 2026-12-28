@@ -4,6 +4,7 @@ import { AICar } from './ai';
 import { PlayerCar } from './car';
 import { CONFIG } from './config';
 import { RaceManager } from './race';
+import { RaceTelemetry } from './telemetry';
 import { DIFFICULTY_MULTIPLIERS, type RaceSettings } from './settings';
 import { Track } from './track';
 import { TRACK_DEFINITIONS } from './trackDefinitions';
@@ -14,6 +15,7 @@ export interface GameSession {
   player: PlayerCar;
   aiCars: readonly AICar[];
   race: RaceManager;
+  telemetry: RaceTelemetry;
   cameraRig: CameraRig;
 }
 
@@ -32,9 +34,10 @@ export function createSession(settings: RaceSettings, camera: THREE.PerspectiveC
     }))
     : [];
   const race = new RaceManager(track, player, aiCars, { settings, countdown: true });
+  const telemetry = new RaceTelemetry(race, race.totalLaps);
   const cameraRig = new CameraRig(camera, track);
 
-  return { scene, track, player, aiCars, race, cameraRig };
+  return { scene, track, player, aiCars, race, telemetry, cameraRig };
 }
 
 export function disposeSession(session: GameSession): void {
