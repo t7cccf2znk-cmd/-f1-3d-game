@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Input } from '../engine/input';
 import { wrap } from '../engine/math';
 import type { AICar, VehicleReference } from './ai';
+import { AIOvertakeCoordinator } from './aiTraffic';
 import type { PlayerCar } from './car';
 import { CONFIG } from './config';
 import { RaceClock } from './raceClock';
@@ -21,6 +22,7 @@ export interface Standing {
   position: number;
   lap: number;
   finished: boolean;
+  dnf: boolean;
   finishTime: number | null;
   bestLapTime: number | null;
   gapToWinner: number | null;
@@ -47,6 +49,7 @@ export class RaceManager {
   bestLapTime: number | null = null;
   lap = 1;
   lapInvalid = false;
+  private readonly aiTraffic = new AIOvertakeCoordinator();
   private nextCheckpoint = 0;
   private lastCheckpointSample = 0;
   private readonly previousPlayerPosition: THREE.Vector3;
@@ -122,7 +125,7 @@ export class RaceManager {
       this.player.update(CONFIG.race.fixedTimeStep, input, this.track);
       const vehicles: readonly VehicleReference[] = [this.player, ...this.aiCars];
       for (const ai of this.aiCars) {
-        ai.update(CONFIG.race.fixedTimeStep, this.elapsedTime, vehicles);
+        ai.update(CONFIG.race.fixedTimeStep, this.elapsedTime, vehicles, this.aiTraffic);
       }
 
       this.player.lap = this.lap;
@@ -186,6 +189,7 @@ export class RaceManager {
 
   reset(): void {
     this.raceClock.reset();
+    this.aiTraffic.reset();
     this.elapsedTime = 0;
     this.currentLapTime = 0;
     this.lastLapTime = null;
@@ -206,6 +210,7 @@ export class RaceManager {
     this.player.reset(playerPose);
     this.player.lap = 1;
     this.player.finished = false;
+    this.player.dnf = false;
     this.player.finishTime = null;
     this.player.lastLapTime = null;
     this.player.bestLapTime = null;
@@ -238,6 +243,12 @@ export class RaceManager {
     ];
 
     entries.sort((a, b) => {
+      if (a.participant.dnf !== b.participant.dnf) {
+        return a.participant.dnf ? 1 : -1;
+      }
+      if (a.participant.dnf && b.participant.dnf) {
+        return b.progress - a.progress;
+      }
       if (a.participant.finished && b.participant.finished) {
         return (a.participant.finishTime ?? Number.POSITIVE_INFINITY)
           - (b.participant.finishTime ?? Number.POSITIVE_INFINITY);
@@ -248,7 +259,9 @@ export class RaceManager {
       return b.progress - a.progress;
     });
 
-    const winnerTime = entries.find((entry) => entry.participant.finished)?.participant.finishTime ?? null;
+    const winnerTime = entries.find(
+      (entry) => entry.participant.finished && !entry.participant.dnf,
+    )?.participant.finishTime ?? null;
 
     return entries.map((entry, index) => ({
       name: entry.participant.name,
@@ -256,9 +269,11 @@ export class RaceManager {
       position: index + 1,
       lap: entry.participant.lap,
       finished: entry.participant.finished,
+      dnf: entry.participant.dnf,
       finishTime: entry.participant.finishTime,
       bestLapTime: entry.participant.bestLapTime,
       gapToWinner: entry.participant.finished
+        && !entry.participant.dnf
         && winnerTime !== null
         && entry.participant.finishTime !== null
         ? Math.max(0, entry.participant.finishTime - winnerTime)

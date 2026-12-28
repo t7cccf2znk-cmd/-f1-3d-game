@@ -112,6 +112,7 @@ export class PlayerCar {
   onTrack = true;
   lap = 1;
   finished = false;
+  dnf = false;
   finishTime: number | null = null;
   lastLapTime: number | null = null;
   bestLapTime: number | null = null;
