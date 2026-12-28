@@ -81,7 +81,7 @@ const CIRCUIT_STYLES: Record<string, CircuitStyle> = {
   },
 };
 
-function addBox(
+export function addBox(
   parent: THREE.Object3D,
   geometry: THREE.BoxGeometry,
   material: THREE.Material,
@@ -271,12 +271,34 @@ function buildPaddock(
       new THREE.Vector3(x, 1.6, 5.05),
       new THREE.Vector3(garageWidth - 1.4, 2.8, 0.15),
     );
+    addBox(
+      group,
+      box,
+      materials.accent,
+      new THREE.Vector3(x, 3.7, 5.05),
+      new THREE.Vector3(garageWidth - 1.4, 0.35, 0.15),
+    );
   }
+
+  addBox(
+    group,
+    box,
+    materials.concreteDark,
+    new THREE.Vector3(-length / 2 + 1, 0.6, 6.5),
+    new THREE.Vector3(1.2, 1.2, 1.2),
+  );
+  addBox(
+    group,
+    box,
+    materials.concreteDark,
+    new THREE.Vector3(length / 2 - 1, 0.6, 6.5),
+    new THREE.Vector3(1.2, 1.2, 1.2),
+  );
 
   scene.add(group);
 }
 
-function isClearOfTrack(
+export function isClearOfTrack(
   track: Track,
   position: THREE.Vector3,
   minLateral = CONFIG.track.width / 2 + 0.5,
