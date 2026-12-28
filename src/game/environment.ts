@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { noise2D } from '../engine/math';
 import { CONFIG } from './config';
+import { terrainRelief } from './terrain';
 import type { Track, TrackSample } from './track';
 
 interface EnvironmentMaterials {
@@ -323,6 +324,7 @@ interface ScatterPlacement {
   position: THREE.Vector3;
   scale: number;
   rotation: number;
+  groundY: number;
 }
 
 function scatterPlacements(
@@ -349,6 +351,7 @@ function scatterPlacements(
       position,
       scale: 0.8 + noise2D(attempts * 5.3 + seed, 2.2) * 0.7,
       rotation: noise2D(attempts * 7.9 + seed, 4.4) * Math.PI * 2,
+      groundY: terrainRelief(position.x, position.z, track),
     });
   }
   return placements;
@@ -395,11 +398,11 @@ function buildTrees(
       : new THREE.Vector3(placement.scale, placement.scale, placement.scale);
     if (trunks) {
       const trunkPosition = placement.position.clone();
-      trunkPosition.y = placement.scale;
+      trunkPosition.y = placement.groundY + placement.scale;
       trunks.setMatrixAt(index, new THREE.Matrix4().compose(trunkPosition, quaternion, scale));
     }
     const leavesPosition = placement.position.clone();
-    leavesPosition.y = placement.scale * leavesHeight;
+    leavesPosition.y = placement.groundY + placement.scale * leavesHeight;
     leaves.setMatrixAt(index, new THREE.Matrix4().compose(leavesPosition, quaternion, scale));
   });
 
@@ -424,7 +427,7 @@ function buildRocks(scene: THREE.Scene, placements: ScatterPlacement[], scaleFac
       new THREE.Euler(0, placement.rotation, 0),
     );
     const position = placement.position.clone();
-    position.y = placement.scale * 0.35 * scaleFactor;
+    position.y = placement.groundY + placement.scale * 0.35 * scaleFactor;
     const scale = new THREE.Vector3(
       placement.scale * 1.6 * scaleFactor,
       placement.scale * 0.9 * scaleFactor,
@@ -463,7 +466,7 @@ function buildUnderbrush(scene: THREE.Scene, track: Track, kind: VegetationKind)
       new THREE.Euler(0, placement.rotation, 0),
     );
     const position = placement.position.clone();
-    position.y = placement.scale * 0.3;
+    position.y = placement.groundY + placement.scale * 0.3;
     const scale = new THREE.Vector3(
       placement.scale * 1.4,
       placement.scale * 0.6,
@@ -674,22 +677,22 @@ function buildBackdropLayer(
       const height = (12 + placement.scale * 12) * layer.scaleFactor;
       const width = (18 + placement.scale * 14) * layer.scaleFactor;
       scale = new THREE.Vector3(width, height, width);
-      position.y = height / 2 - 2;
+      position.y = placement.groundY + height / 2 - 2;
     } else if (kind === 'park') {
       const height = (14 + placement.scale * 16) * layer.scaleFactor;
       const width = (7 + placement.scale * 5) * layer.scaleFactor;
       scale = new THREE.Vector3(width, height, width);
-      position.y = height / 2;
+      position.y = placement.groundY + height / 2;
     } else if (kind === 'mediterranean') {
       const width = (32 + placement.scale * 26) * layer.scaleFactor;
       const height = (8 + placement.scale * 6) * layer.scaleFactor;
       scale = new THREE.Vector3(width, height, width);
-      position.y = -height * 0.35;
+      position.y = placement.groundY - height * 0.35;
     } else {
       const width = (26 + placement.scale * 24) * layer.scaleFactor;
       const height = (12 + placement.scale * 12) * layer.scaleFactor;
       scale = new THREE.Vector3(width, height, width);
-      position.y = -height * 0.35;
+      position.y = placement.groundY - height * 0.35;
     }
     mesh.setMatrixAt(index, new THREE.Matrix4().compose(position, quaternion, scale));
   });

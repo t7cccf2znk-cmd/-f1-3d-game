@@ -3,6 +3,7 @@ import { lerp, noise2D, wrap } from '../engine/math';
 import { CONFIG } from './config';
 import { buildEnvironment } from './environment';
 import { buildRaceDressing } from './racedressing';
+import { terrainRelief } from './terrain';
 import { TRACK_DEFINITIONS, type TrackDefinition } from './trackDefinitions';
 
 export interface TrackSample {
@@ -149,8 +150,8 @@ export class Track {
     const groundGeometry = new THREE.PlaneGeometry(
       CONFIG.track.groundSize,
       CONFIG.track.groundSize,
-      48,
-      48,
+      64,
+      64,
     );
     const grassDark = new THREE.Color(0x3f6b3a);
     const grassLight = new THREE.Color(0x5a8a4f);
@@ -164,8 +165,10 @@ export class Track {
       const tint = clamp01(0.5 + broad * 0.9 + fine * 0.35);
       const color = grassDark.clone().lerp(grassLight, tint);
       groundColors.push(color.r, color.g, color.b);
+      groundPositions.setZ(index, terrainRelief(x, -y, this));
     }
     groundGeometry.setAttribute('color', new THREE.Float32BufferAttribute(groundColors, 3));
+    groundGeometry.computeVertexNormals();
     const ground = new THREE.Mesh(
       groundGeometry,
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
