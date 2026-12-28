@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
+import type { Input } from '../src/engine/input';
+import { PlayerCar } from '../src/game/car';
+import { Track } from '../src/game/track';
 import {
   AMBIENT_TEMP_C,
   COLD_PRESSURE_BAR,
@@ -11,6 +15,28 @@ import {
   updateTireState,
   type TireLoad,
 } from '../src/game/tires';
+
+function makeInput(...codes: string[]): Input {
+  return {
+    isDown: (...requested: string[]) => requested.some((code) => codes.includes(code)),
+    wasPressed: () => false,
+    endFrame: () => undefined,
+  } as unknown as Input;
+}
+
+function createCar(): { car: PlayerCar; track: Track } {
+  const scene = new THREE.Scene();
+  const track = new Track(scene);
+  const car = new PlayerCar(scene);
+  car.reset(track.getPoseAtDistance(0));
+  return { car, track };
+}
+
+function keepOnTrack(car: PlayerCar, track: Track): void {
+  const pose = track.getPoseAtDistance(0);
+  car.position.copy(pose.position);
+  car.heading = Math.atan2(pose.tangent.x, pose.tangent.z);
+}
 
 const idleLoad: TireLoad = {
   speed: 0,
@@ -126,4 +152,81 @@ test('le grip reste borné dans tous les états', () => {
       }
     }
   }
+});
+
+test('le modèle pneumatique est activé par défaut sur la voiture', () => {
+  const { car } = createCar();
+  assert.equal(car.tireModelEnabled, true);
+  assert.equal(car.tires.temperatureC, AMBIENT_TEMP_C);
+  assert.equal(car.tires.wear, 0);
+});
+
+test('la température et l’usure évoluent pendant la conduite', () => {
+  const { car, track } = createCar();
+  const input = makeInput('ArrowUp', 'ArrowRight');
+  for (let frame = 0; frame < 60 * 30; frame += 1) {
+    keepOnTrack(car, track);
+    car.update(1 / 60, input, track);
+  }
+  assert.ok(car.tires.temperatureC > AMBIENT_TEMP_C, 'la température doit monter en conduite');
+  assert.ok(car.tires.wear > 0, "l'usure doit progresser en conduite");
+});
+
+test('un pneu usé réduit le grip latéral par rapport à un pneu neuf', () => {
+  const { car: freshCar, track } = createCar();
+  const { car: wornCar } = createCar();
+  const spec = TIRE_COMPOUNDS.medium;
+  freshCar.tires = { ...freshCar.tires, temperatureC: spec.optimalTempC, wear: 0 };
+  wornCar.tires = { ...wornCar.tires, temperatureC: spec.optimalTempC, wear: 1 };
+  freshCar.speed = 50;
+  wornCar.speed = 50;
+
+  const input = makeInput('ArrowUp', 'ArrowRight');
+  keepOnTrack(freshCar, track);
+  keepOnTrack(wornCar, track);
+  freshCar.update(1 / 60, input, track);
+  wornCar.update(1 / 60, input, track);
+
+  assert.ok(
+    Math.abs(wornCar.yawRate) <= Math.abs(freshCar.yawRate),
+    `le pneu usé doit réduire le grip : ${wornCar.yawRate} vs ${freshCar.yawRate}`,
+  );
+  assert.ok(tireGripFactor(wornCar.tires) < tireGripFactor(freshCar.tires));
+});
+
+test('le flag de désactivation fige le modèle et neutralise son effet', () => {
+  const { car: offCar, track } = createCar();
+  const { car: wornCar } = createCar();
+  offCar.setTireModelEnabled(false);
+  wornCar.setTireModelEnabled(false);
+  wornCar.tires = { ...wornCar.tires, wear: 1 };
+  offCar.speed = 50;
+  wornCar.speed = 50;
+
+  const input = makeInput('ArrowUp', 'ArrowRight');
+  for (let frame = 0; frame < 120; frame += 1) {
+    keepOnTrack(offCar, track);
+    keepOnTrack(wornCar, track);
+    offCar.update(1 / 60, input, track);
+    wornCar.update(1 / 60, input, track);
+  }
+
+  assert.equal(offCar.tires.temperatureC, AMBIENT_TEMP_C, 'le modèle figé ne chauffe pas');
+  assert.equal(wornCar.tires.temperatureC, AMBIENT_TEMP_C, 'le modèle figé ne chauffe pas');
+  assert.equal(
+    offCar.yawRate,
+    wornCar.yawRate,
+    "l'usure ne doit pas affecter le grip quand le modèle est désactivé",
+  );
+});
+
+test('le composé est sélectionnable et reset réinitialise les pneus', () => {
+  const { car, track } = createCar();
+  car.setTireCompound('soft');
+  assert.equal(car.tires.compound, 'soft');
+  car.tires = { ...car.tires, temperatureC: 120, wear: 0.8 };
+  car.reset(track.getPoseAtDistance(0));
+  assert.equal(car.tires.compound, 'soft', 'le composé est conservé au reset');
+  assert.equal(car.tires.temperatureC, AMBIENT_TEMP_C, 'la température est réinitialisée');
+  assert.equal(car.tires.wear, 0, "l'usure est réinitialisée");
 });

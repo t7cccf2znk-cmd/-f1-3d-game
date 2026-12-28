@@ -4,6 +4,13 @@ import { clamp, damp, lerp } from '../engine/math';
 import { CONFIG } from './config';
 import type { AssistanceLevel } from './settings';
 import type { Track, TrackPose } from './track';
+import {
+  createTireState,
+  tireGripFactor,
+  updateTireState,
+  type TireCompound,
+  type TireState,
+} from './tires';
 
 export interface CarVisual {
   group: THREE.Group;
@@ -118,6 +125,8 @@ export class PlayerCar {
   bestLapTime: number | null = null;
   assistance: AssistanceLevel = 'off';
   brakingAssist = true;
+  tires: TireState = createTireState();
+  tireModelEnabled = true;
 
   constructor(scene: THREE.Scene) {
     this.visual = createCarVisual(0xd32f2f);
@@ -146,12 +155,21 @@ export class PlayerCar {
     this.trackDistance = pose.distance;
     this.lateral = lateralOffset;
     this.onTrack = true;
+    this.tires = createTireState(this.tires.compound);
     this.syncVisual();
   }
 
   setDrivingAssistance(level: AssistanceLevel, brakingAssist: boolean): void {
     this.assistance = level;
     this.brakingAssist = brakingAssist;
+  }
+
+  setTireCompound(compound: TireCompound): void {
+    this.tires = createTireState(compound);
+  }
+
+  setTireModelEnabled(enabled: boolean): void {
+    this.tireModelEnabled = enabled;
   }
 
   update(deltaTime: number, input: Input, track: Track): void {
@@ -239,8 +257,9 @@ export class PlayerCar {
       ? (this.speed / CONFIG.car.wheelbase) * Math.tan(steerAngle)
       : 0;
     const gripMultiplier = this.onTrack ? 1 : CONFIG.car.grassGripMultiplier;
+    const tireGrip = this.tireModelEnabled ? tireGripFactor(this.tires) : 1;
     const maximumYawRate = this.speed > 0.5
-      ? (CONFIG.car.maxLateralAcceleration * gripMultiplier) / this.speed
+      ? (CONFIG.car.maxLateralAcceleration * gripMultiplier * tireGrip) / this.speed
       : Math.abs(desiredYawRate);
 
     // Le clamp de g latéral produit le sous-virage : la voiture continue tout droit au lieu de pivoter.
@@ -266,6 +285,20 @@ export class PlayerCar {
 
     updateCarVisual(this.visual, this.speed, steerAngle, deltaTime);
     this.syncVisual();
+
+    if (this.tireModelEnabled) {
+      this.tires = updateTireState(
+        this.tires,
+        {
+          speed: this.speed,
+          lateralAcceleration: this.yawRate * this.speed,
+          slipAngle: this.slipAngle,
+          braking,
+          onTrack: this.onTrack,
+        },
+        deltaTime,
+      );
+    }
   }
 
   private syncVisual(): void {
