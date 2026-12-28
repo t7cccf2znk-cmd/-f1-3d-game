@@ -9,6 +9,8 @@ interface EnvironmentMaterials {
   glass: THREE.MeshStandardMaterial;
   accent: THREE.MeshStandardMaterial;
   door: THREE.MeshStandardMaterial;
+  barrier: THREE.MeshStandardMaterial;
+  panel: THREE.MeshStandardMaterial;
 }
 
 interface CircuitStyle {
@@ -217,6 +219,124 @@ function buildPaddock(
   scene.add(group);
 }
 
+function isClearOfTrack(track: Track, position: THREE.Vector3): boolean {
+  const nearest = track.nearest(position);
+  return Math.abs(nearest.lateral) > CONFIG.track.width / 2 + 0.5;
+}
+
+function buildBarriers(
+  scene: THREE.Scene,
+  track: Track,
+  box: THREE.BoxGeometry,
+  material: THREE.MeshStandardMaterial,
+): void {
+  const offset = CONFIG.track.width / 2 + CONFIG.track.curbWidth + 1.2;
+  const count = track.samples.length;
+  const railMatrices: THREE.Matrix4[] = [];
+  const postMatrices: THREE.Matrix4[] = [];
+
+  for (let index = 0; index < count; index += 1) {
+    const sample = track.samples[index];
+    if (Math.abs(sample.curvature) < CONFIG.track.curbThreshold) {
+      continue;
+    }
+    const previous = track.samples[(index - 1 + count) % count];
+    const next = track.samples[(index + 1) % count];
+    const turn = next.tangent.clone().sub(previous.tangent).dot(sample.normal);
+    const side = turn > 0 ? -1 : 1;
+    const position = sample.position.clone().addScaledVector(sample.normal, side * offset);
+    if (!isClearOfTrack(track, position)) {
+      continue;
+    }
+    const quaternion = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(0, Math.atan2(sample.tangent.x, sample.tangent.z), 0),
+    );
+
+    if (index % 3 === 0) {
+      const railPosition = position.clone();
+      railPosition.y = 0.65;
+      railMatrices.push(
+        new THREE.Matrix4().compose(railPosition, quaternion, new THREE.Vector3(0.12, 0.35, 3.2)),
+      );
+    }
+    if (index % 9 === 0) {
+      const postPosition = position.clone();
+      postPosition.y = 0.55;
+      postMatrices.push(
+        new THREE.Matrix4().compose(postPosition, quaternion, new THREE.Vector3(0.15, 1.1, 0.15)),
+      );
+    }
+  }
+
+  if (railMatrices.length > 0) {
+    const rails = new THREE.InstancedMesh(box, material, railMatrices.length);
+    railMatrices.forEach((matrix, index) => rails.setMatrixAt(index, matrix));
+    rails.castShadow = true;
+    rails.receiveShadow = true;
+    scene.add(rails);
+  }
+  if (postMatrices.length > 0) {
+    const posts = new THREE.InstancedMesh(box, material, postMatrices.length);
+    postMatrices.forEach((matrix, index) => posts.setMatrixAt(index, matrix));
+    posts.castShadow = true;
+    scene.add(posts);
+  }
+}
+
+function buildDirectionBoards(
+  scene: THREE.Scene,
+  track: Track,
+  box: THREE.BoxGeometry,
+  panelMaterial: THREE.MeshStandardMaterial,
+  postMaterial: THREE.MeshStandardMaterial,
+): void {
+  const count = track.samples.length;
+  const halfWidth = CONFIG.track.width / 2;
+  const panelMatrices: THREE.Matrix4[] = [];
+  const postMatrices: THREE.Matrix4[] = [];
+  let wasFastCorner = false;
+
+  for (let index = 0; index < count; index += 1) {
+    const sample = track.samples[index];
+    const fastCorner = Math.abs(sample.curvature) > CONFIG.track.curbThreshold * 2;
+    if (fastCorner && !wasFastCorner) {
+      const previous = track.samples[(index - 14 + count) % count];
+      const before = track.samples[(index - 15 + count) % count];
+      const turn = sample.tangent.clone().sub(before.tangent).dot(sample.normal);
+      const side = turn > 0 ? -1 : 1;
+      const position = previous.position.clone().addScaledVector(previous.normal, side * (halfWidth + 2.5));
+      if (isClearOfTrack(track, position)) {
+        const quaternion = new THREE.Quaternion().setFromEuler(
+          new THREE.Euler(0, Math.atan2(previous.tangent.x, previous.tangent.z) + Math.PI, 0),
+        );
+        const postPosition = position.clone();
+        postPosition.y = 0.8;
+        postMatrices.push(
+          new THREE.Matrix4().compose(postPosition, quaternion, new THREE.Vector3(0.1, 1.6, 0.1)),
+        );
+        const panelPosition = position.clone();
+        panelPosition.y = 1.7;
+        panelMatrices.push(
+          new THREE.Matrix4().compose(panelPosition, quaternion, new THREE.Vector3(1.4, 0.9, 0.08)),
+        );
+      }
+    }
+    wasFastCorner = fastCorner;
+  }
+
+  if (panelMatrices.length > 0) {
+    const panels = new THREE.InstancedMesh(box, panelMaterial, panelMatrices.length);
+    panelMatrices.forEach((matrix, index) => panels.setMatrixAt(index, matrix));
+    panels.castShadow = true;
+    scene.add(panels);
+  }
+  if (postMatrices.length > 0) {
+    const posts = new THREE.InstancedMesh(box, postMaterial, postMatrices.length);
+    postMatrices.forEach((matrix, index) => posts.setMatrixAt(index, matrix));
+    scene.add(posts);
+  }
+}
+
 export function buildEnvironment(scene: THREE.Scene, track: Track): void {
   const style = CIRCUIT_STYLES[track.definition.id] ?? CIRCUIT_STYLES['grand-prix'];
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -227,6 +347,8 @@ export function buildEnvironment(scene: THREE.Scene, track: Track): void {
     glass: new THREE.MeshStandardMaterial({ color: 0x27405a, roughness: 0.25, metalness: 0.6 }),
     accent: new THREE.MeshStandardMaterial({ color: style.accentColor, roughness: 0.7 }),
     door: new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.8 }),
+    barrier: new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.6, metalness: 0.4 }),
+    panel: new THREE.MeshStandardMaterial({ color: 0xe0b93c, roughness: 0.7 }),
   };
 
   const fractions = [0.12, 0.42, 0.68, 0.88];
@@ -237,4 +359,6 @@ export function buildEnvironment(scene: THREE.Scene, track: Track): void {
   }
 
   buildPaddock(scene, box, materials, track.samples[0], 1, style);
+  buildBarriers(scene, track, box, materials.barrier);
+  buildDirectionBoards(scene, track, box, materials.panel, materials.concreteDark);
 }

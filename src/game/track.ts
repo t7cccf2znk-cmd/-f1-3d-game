@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lerp, wrap } from '../engine/math';
+import { lerp, noise2D, wrap } from '../engine/math';
 import { CONFIG } from './config';
 import { buildEnvironment } from './environment';
 import { TRACK_DEFINITIONS, type TrackDefinition } from './trackDefinitions';
@@ -26,11 +26,6 @@ export interface NearestTrackSample {
   lateral: number;
   distance: number;
   onTrack: boolean;
-}
-
-function noise2D(x: number, y: number): number {
-  const value = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-  return value - Math.floor(value);
 }
 
 function clamp01(value: number): number {

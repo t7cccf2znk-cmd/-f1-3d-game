@@ -13,3 +13,8 @@ export function damp(current: number, target: number, response: number, deltaTim
 export function wrap(value: number, length: number): number {
   return ((value % length) + length) % length;
 }
+
+export function noise2D(x: number, y: number): number {
+  const value = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return value - Math.floor(value);
+}
