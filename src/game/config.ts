@@ -39,6 +39,8 @@ export const CONFIG = {
   },
   race: {
     laps: 3,
+    countdownDuration: 6,
+    startLights: 5,
     fixedTimeStep: 1 / 60,
     playerGridOffset: -4.2,
     aiGridOffsets: [-1.4, 1.4, 4.2],

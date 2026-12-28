@@ -9,10 +9,17 @@ export interface VehicleReference {
   readonly speed: number;
 }
 
+export interface AICarOptions {
+  performance?: number;
+  totalLaps?: number;
+  team?: string;
+}
+
 export class AICar {
   readonly name: string;
   readonly visual: CarVisual;
-  readonly performance: number;
+  readonly team: string;
+  performance: number;
   readonly offsetLateral: number;
   distance = 0;
   speed = 0;
@@ -23,11 +30,14 @@ export class AICar {
   bestLapTime: number | null = null;
   private readonly track: Track;
   private lapStartedAt = 0;
+  private totalLaps: number;
 
-  constructor(scene: THREE.Scene, track: Track, index: number) {
+  constructor(scene: THREE.Scene, track: Track, index: number, options: AICarOptions = {}) {
     this.track = track;
     this.name = `IA ${index + 1}`;
-    this.performance = CONFIG.ai.performance[index];
+    this.team = options.team ?? ['Écurie Bleue', 'Écurie Jaune', 'Écurie Blanche'][index];
+    this.performance = options.performance ?? CONFIG.ai.performance[index];
+    this.totalLaps = options.totalLaps ?? CONFIG.race.laps;
     this.offsetLateral = CONFIG.race.aiGridOffsets[index];
     this.visual = createCarVisual([0x1976d2, 0xf9a825, 0xeceff1][index]);
     scene.add(this.visual.group);
@@ -40,6 +50,14 @@ export class AICar {
 
   get position(): THREE.Vector3 {
     return this.visual.group.position;
+  }
+
+  setTotalLaps(totalLaps: number): void {
+    this.totalLaps = totalLaps;
+  }
+
+  setPerformance(performance: number): void {
+    this.performance = performance;
   }
 
   reset(): void {
@@ -97,7 +115,7 @@ export class AICar {
       this.lastLapTime = lapTime;
       this.bestLapTime = this.bestLapTime === null ? lapTime : Math.min(this.bestLapTime, lapTime);
 
-      if (this.lap >= CONFIG.race.laps) {
+      if (this.lap >= this.totalLaps) {
         this.finished = true;
         this.finishTime = raceTime;
         this.speed = 0;
