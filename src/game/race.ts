@@ -49,6 +49,7 @@ export class RaceManager {
   bestLapTime: number | null = null;
   lap = 1;
   lapInvalid = false;
+  private completedLapCount = 0;
   private readonly aiTraffic = new AIOvertakeCoordinator();
   private nextCheckpoint = 0;
   private lastCheckpointSample = 0;
@@ -172,6 +173,14 @@ export class RaceManager {
     return this.countdownRemaining;
   }
 
+  get checkpointProgress(): number {
+    return this.nextCheckpoint;
+  }
+
+  get lapCompletionCount(): number {
+    return this.completedLapCount;
+  }
+
   resetPlayerToLastCheckpoint(): void {
     if (this.player.finished || this.currentPhase === 'countdown') {
       return;
@@ -199,6 +208,7 @@ export class RaceManager {
     this.lastCheckpointSample = 0;
     this.complete = false;
     this.lapInvalid = false;
+    this.completedLapCount = 0;
     this.offTrackSinceCheckpoint = false;
     this.lastOnTrackDistance = 0;
     this.playerLapDistance = 0;
@@ -371,6 +381,7 @@ export class RaceManager {
     if (this.lapInvalid) {
       return;
     }
+    this.completedLapCount += 1;
     const lapTime = this.currentLapTime;
     this.lastLapTime = lapTime;
     this.bestLapTime = this.bestLapTime === null ? lapTime : Math.min(this.bestLapTime, lapTime);
