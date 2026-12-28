@@ -1,4 +1,4 @@
-import type { Standing } from '../game/race';
+import type { RacePhase, Standing } from '../game/race';
 
 export interface HudState {
   lap: number;
@@ -9,6 +9,9 @@ export interface HudState {
   speed: number;
   position: number;
   totalRacers: number;
+  phase?: RacePhase;
+  startLights?: number;
+  countdown?: number;
 }
 
 function requiredElement<T extends HTMLElement>(id: string): T {
@@ -36,26 +39,40 @@ export class Hud {
   private readonly bestLapElement: HTMLElement;
   private readonly speedElement: HTMLElement;
   private readonly positionElement: HTMLElement;
+  private readonly startLightsElement: HTMLDivElement;
+  private readonly raceMessageElement: HTMLDivElement;
+  private readonly lightElements: HTMLElement[];
   private readonly endScreen: HTMLDivElement;
   private readonly finalClassification: HTMLOListElement;
   private readonly finalSummary: HTMLParagraphElement;
   private readonly replayButton: HTMLButtonElement;
+  private readonly menuButton: HTMLButtonElement;
 
-  constructor(onReplay: () => void) {
+  constructor(onReplay: () => void, onMenu: () => void) {
     this.lapElement = requiredElement('lap');
     this.currentTimeElement = requiredElement('current-time');
     this.lastLapElement = requiredElement('last-lap');
     this.bestLapElement = requiredElement('best-lap');
     this.speedElement = requiredElement('speed');
     this.positionElement = requiredElement('position');
+    this.startLightsElement = requiredElement('start-lights');
+    this.raceMessageElement = requiredElement('race-message');
+    this.lightElements = Array.from(
+      this.startLightsElement.querySelectorAll<HTMLElement>('.start-light'),
+    );
     this.endScreen = requiredElement('end-screen');
     this.finalClassification = requiredElement('final-classification');
     this.finalSummary = requiredElement('final-summary');
     this.replayButton = requiredElement('replay-button');
+    this.menuButton = requiredElement('menu-button');
 
     this.replayButton.addEventListener('click', () => {
       this.endScreen.hidden = true;
       onReplay();
+    });
+    this.menuButton.addEventListener('click', () => {
+      this.endScreen.hidden = true;
+      onMenu();
     });
   }
 
@@ -66,22 +83,43 @@ export class Hud {
     this.bestLapElement.textContent = formatTime(state.bestLap);
     this.speedElement.textContent = Math.round(state.speed).toString();
     this.positionElement.textContent = `${state.position}/${state.totalRacers}`;
+
+    const showCountdown = state.phase === 'countdown';
+    this.startLightsElement.hidden = !showCountdown;
+    this.raceMessageElement.hidden = !showCountdown;
+    if (showCountdown) {
+      const illuminatedLights = state.startLights ?? 0;
+      this.lightElements.forEach((light, index) => {
+        light.classList.toggle('is-on', index < illuminatedLights);
+      });
+      this.raceMessageElement.textContent = `DÉPART DANS ${Math.max(1, Math.ceil(state.countdown ?? 0))}`;
+    }
+  }
+
+  hideEnd(): void {
+    this.endScreen.hidden = true;
   }
 
   showEnd(standings: Standing[], bestLap: number | null): void {
     this.finalClassification.replaceChildren();
     for (const standing of standings) {
       const item = document.createElement('li');
-      const name = document.createElement('span');
+      const team = document.createElement('span');
       const time = document.createElement('span');
-      name.textContent = standing.name;
+      const best = document.createElement('span');
+      const gap = document.createElement('span');
+      team.textContent = standing.team;
       time.textContent = formatTime(standing.finishTime);
-      item.append(name, time);
+      best.textContent = `Meilleur tour : ${formatTime(standing.bestLapTime)}`;
+      gap.textContent = standing.position === 1
+        ? 'Vainqueur'
+        : `Écart : +${formatTime(standing.gapToWinner)}`;
+      item.append(team, time, best, gap);
       this.finalClassification.append(item);
     }
 
     const player = standings.find((standing) => standing.isPlayer);
-    this.finalSummary.textContent = `Temps total : ${formatTime(player?.finishTime ?? null)} · Meilleur tour : ${formatTime(bestLap)}`;
+    this.finalSummary.textContent = `Position : ${player?.position ?? '-'}/${standings.length} · Temps total : ${formatTime(player?.finishTime ?? null)} · Meilleur tour : ${formatTime(bestLap)}`;
     this.endScreen.hidden = false;
   }
 }
