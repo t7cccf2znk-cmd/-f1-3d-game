@@ -349,7 +349,7 @@ function scatterPlacements(
     }
     placements.push({
       position,
-      scale: 0.8 + noise2D(attempts * 5.3 + seed, 2.2) * 0.7,
+      scale: 0.7 + noise2D(attempts * 5.3 + seed, 2.2) * 1.0,
       rotation: noise2D(attempts * 7.9 + seed, 4.4) * Math.PI * 2,
       groundY: terrainRelief(position.x, position.z, track),
     });
@@ -359,10 +359,11 @@ function scatterPlacements(
 
 function buildTrees(
   scene: THREE.Scene,
-  placements: ScatterPlacement[],
+  nearPlacements: ScatterPlacement[],
+  farPlacements: ScatterPlacement[],
   kind: VegetationKind,
 ): void {
-  if (placements.length === 0) {
+  if (nearPlacements.length + farPlacements.length === 0) {
     return;
   }
   const trunkGeometry = new THREE.CylinderGeometry(0.22, 0.32, 2, 6);
@@ -371,47 +372,83 @@ function buildTrees(
   let leavesGeometry: THREE.BufferGeometry;
   let leavesMaterial: THREE.MeshStandardMaterial;
   let leavesHeight: number;
+  let farBaseHeight: number;
   if (kind === 'mediterranean') {
     leavesGeometry = new THREE.IcosahedronGeometry(1.6, 0);
     leavesMaterial = new THREE.MeshStandardMaterial({ color: 0x6b7d3a, roughness: 1 });
     leavesHeight = 2.9;
+    farBaseHeight = 1.6;
   } else if (kind === 'desert') {
     leavesGeometry = new THREE.SphereGeometry(1.2, 6, 4);
     leavesMaterial = new THREE.MeshStandardMaterial({ color: 0x7a7d4a, roughness: 1 });
     leavesHeight = 0.6;
+    farBaseHeight = 0.6;
   } else {
     leavesGeometry = new THREE.ConeGeometry(1.7, 4.2, 7);
     leavesMaterial = new THREE.MeshStandardMaterial({ color: 0x2f5d34, roughness: 1 });
     leavesHeight = 3.7;
+    farBaseHeight = 2.1;
   }
 
-  const withTrunks = kind !== 'desert';
-  const trunks = withTrunks
-    ? new THREE.InstancedMesh(trunkGeometry, trunkMaterial, placements.length)
-    : null;
-  const leaves = new THREE.InstancedMesh(leavesGeometry, leavesMaterial, placements.length);
+  const broadleaf = kind === 'forest' || kind === 'park';
+  const coniferNear = broadleaf
+    ? nearPlacements.filter((_, index) => index % 10 >= 3)
+    : nearPlacements;
+  const broadleafNear = broadleaf
+    ? nearPlacements.filter((_, index) => index % 10 < 3)
+    : [];
+  const broadleafGeometry = new THREE.IcosahedronGeometry(1.5, 0);
+  const broadleafMaterial = new THREE.MeshStandardMaterial({ color: 0x4a7a3a, roughness: 1 });
 
-  placements.forEach((placement, index) => {
-    const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, placement.rotation, 0));
-    const scale = kind === 'desert'
-      ? new THREE.Vector3(placement.scale * 1.5, placement.scale * 0.7, placement.scale * 1.5)
-      : new THREE.Vector3(placement.scale, placement.scale, placement.scale);
-    if (trunks) {
+  const withTrunks = kind !== 'desert';
+  const trunks = withTrunks && nearPlacements.length > 0
+    ? new THREE.InstancedMesh(trunkGeometry, trunkMaterial, nearPlacements.length)
+    : null;
+
+  const fillFoliage = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    placements: ScatterPlacement[],
+    far: boolean,
+    baseHeight: number,
+    castShadow: boolean,
+  ): void => {
+    if (placements.length === 0) {
+      return;
+    }
+    const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
+    placements.forEach((placement, index) => {
+      const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, placement.rotation, 0));
+      const scale = kind === 'desert'
+        ? new THREE.Vector3(placement.scale * 1.5, placement.scale * 0.7, placement.scale * 1.5)
+        : new THREE.Vector3(placement.scale, placement.scale, placement.scale);
+      const position = placement.position.clone();
+      position.y = far && kind !== 'desert'
+        ? placement.groundY + baseHeight * placement.scale
+        : placement.groundY + placement.scale * leavesHeight;
+      mesh.setMatrixAt(index, new THREE.Matrix4().compose(position, quaternion, scale));
+    });
+    mesh.castShadow = castShadow;
+    scene.add(mesh);
+  };
+
+  if (trunks) {
+    nearPlacements.forEach((placement, index) => {
+      const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, placement.rotation, 0));
+      const scale = new THREE.Vector3(placement.scale, placement.scale, placement.scale);
       const trunkPosition = placement.position.clone();
       trunkPosition.y = placement.groundY + placement.scale;
       trunks.setMatrixAt(index, new THREE.Matrix4().compose(trunkPosition, quaternion, scale));
-    }
-    const leavesPosition = placement.position.clone();
-    leavesPosition.y = placement.groundY + placement.scale * leavesHeight;
-    leaves.setMatrixAt(index, new THREE.Matrix4().compose(leavesPosition, quaternion, scale));
-  });
-
-  if (trunks) {
+    });
     trunks.castShadow = true;
     scene.add(trunks);
   }
-  leaves.castShadow = true;
-  scene.add(leaves);
+
+  fillFoliage(leavesGeometry, leavesMaterial, coniferNear, false, 0, true);
+  if (broadleafNear.length > 0) {
+    fillFoliage(broadleafGeometry, broadleafMaterial, broadleafNear, false, 0, true);
+  }
+  fillFoliage(leavesGeometry, leavesMaterial, farPlacements, true, farBaseHeight, false);
 }
 
 function buildRocks(scene: THREE.Scene, placements: ScatterPlacement[], scaleFactor = 1): void {
@@ -488,7 +525,7 @@ function buildVegetation(
   const density = VEGETATION_DENSITY[kind];
   const nearPlacements = scatterPlacements(track, density.near, 11.3, 18, 20);
   const farPlacements = scatterPlacements(track, density.far, 29.7, 45, 65);
-  buildTrees(scene, [...nearPlacements, ...farPlacements], kind);
+  buildTrees(scene, nearPlacements, farPlacements, kind);
   buildRocks(scene, scatterPlacements(track, style.rocks, 47.9, 18));
   if (kind === 'desert') {
     buildRocks(scene, scatterPlacements(track, 12, 83.3, 30, 60), 2.2);
