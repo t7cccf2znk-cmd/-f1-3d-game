@@ -22,7 +22,7 @@ export interface GameSession {
 export function createSession(settings: RaceSettings, camera: THREE.PerspectiveCamera): GameSession {
   const definition = TRACK_DEFINITIONS.find((track) => track.id === settings.trackId)
     ?? TRACK_DEFINITIONS[0];
-  const scene = createScene();
+  const scene = createScene(definition.id);
   const track = new Track(scene, definition);
   const player = new PlayerCar(scene);
   player.setDrivingAssistance(settings.assistance, settings.brakingAssist);
@@ -66,10 +66,18 @@ export function disposeSession(session: GameSession): void {
   session.scene.clear();
 }
 
-function createScene(): THREE.Scene {
+const CIRCUIT_ATMOSPHERE: Record<string, { sky: number; fog: number }> = {
+  'grand-prix': { sky: 0x87b9e8, fog: 0x87b9e8 },
+  cote: { sky: 0x9fc6e8, fog: 0xa8cbe8 },
+  foret: { sky: 0x9fb59a, fog: 0xa3b89c },
+  desert: { sky: 0xe8d3a8, fog: 0xe0cba0 },
+};
+
+function createScene(trackId: string): THREE.Scene {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x87b9e8);
-  scene.fog = new THREE.Fog(0x87b9e8, 250, 1100);
+  const atmosphere = CIRCUIT_ATMOSPHERE[trackId] ?? CIRCUIT_ATMOSPHERE['grand-prix'];
+  scene.background = new THREE.Color(atmosphere.sky);
+  scene.fog = new THREE.Fog(atmosphere.fog, 250, 1100);
 
   const hemisphereLight = new THREE.HemisphereLight(0xcfe8ff, 0x486b37, 1.2);
   scene.add(hemisphereLight);

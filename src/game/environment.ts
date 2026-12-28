@@ -538,6 +538,110 @@ function buildDirectionBoards(
   }
 }
 
+function buildBackdrop(scene: THREE.Scene, track: Track, kind: VegetationKind): void {
+  const placements = scatterPlacements(track, 16, 73.1, 120);
+  if (placements.length === 0) {
+    return;
+  }
+  let geometry: THREE.BufferGeometry;
+  let material: THREE.MeshStandardMaterial;
+
+  if (kind === 'desert') {
+    geometry = new THREE.CylinderGeometry(1, 1.25, 1, 6);
+    material = new THREE.MeshStandardMaterial({ color: 0xb07a4a, roughness: 1 });
+  } else if (kind === 'forest') {
+    geometry = new THREE.SphereGeometry(1, 8, 5);
+    material = new THREE.MeshStandardMaterial({ color: 0x35543a, roughness: 1 });
+  } else if (kind === 'mediterranean') {
+    geometry = new THREE.SphereGeometry(1, 8, 5);
+    material = new THREE.MeshStandardMaterial({ color: 0x7d94a8, roughness: 1 });
+  } else {
+    geometry = new THREE.BoxGeometry(1, 1, 1);
+    material = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.9 });
+  }
+
+  const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
+  placements.forEach((placement, index) => {
+    const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, placement.rotation, 0));
+    const position = placement.position.clone();
+    let scale: THREE.Vector3;
+    if (kind === 'desert') {
+      const height = 12 + placement.scale * 12;
+      scale = new THREE.Vector3(18 + placement.scale * 14, height, 18 + placement.scale * 14);
+      position.y = height / 2 - 2;
+    } else if (kind === 'park') {
+      const height = 14 + placement.scale * 16;
+      scale = new THREE.Vector3(7 + placement.scale * 5, height, 7 + placement.scale * 5);
+      position.y = height / 2;
+    } else {
+      const width = 26 + placement.scale * 24;
+      const height = 10 + placement.scale * 10;
+      scale = new THREE.Vector3(width, height, width);
+      position.y = -height * 0.35;
+    }
+    mesh.setMatrixAt(index, new THREE.Matrix4().compose(position, quaternion, scale));
+  });
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+
+function buildLandmark(
+  scene: THREE.Scene,
+  track: Track,
+  box: THREE.BoxGeometry,
+  materials: EnvironmentMaterials,
+  kind: VegetationKind,
+): void {
+  if (kind === 'desert') {
+    return;
+  }
+  const fraction = kind === 'park' ? 0.02 : kind === 'mediterranean' ? 0.5 : 0.68;
+  const side = kind === 'park' ? -1 : 1;
+  const sample = findStraightSample(track, fraction);
+  const offset = CONFIG.track.width / 2 + 24;
+  const position = sample.position.clone().addScaledVector(sample.normal, side * offset);
+  if (!isClearOfTrack(track, position, 20)) {
+    return;
+  }
+  const group = new THREE.Group();
+  group.position.copy(position);
+  group.rotation.y = faceTrackRotation(sample, side);
+
+  if (kind === 'park') {
+    addBox(group, box, materials.concrete, new THREE.Vector3(0, 9, 0), new THREE.Vector3(6, 18, 6));
+    addBox(group, box, materials.glass, new THREE.Vector3(0, 19.5, 0), new THREE.Vector3(10, 3, 10));
+    addBox(group, box, materials.accent, new THREE.Vector3(0, 21.4, 0), new THREE.Vector3(10.6, 0.4, 10.6));
+    addBox(group, box, materials.concreteDark, new THREE.Vector3(0, 24, 0), new THREE.Vector3(0.3, 5, 0.3));
+  } else if (kind === 'mediterranean') {
+    const towerMaterial = new THREE.MeshStandardMaterial({ color: 0xf0ece4, roughness: 0.9 });
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 14, 10), towerMaterial);
+    tower.position.set(0, 7, 0);
+    tower.castShadow = true;
+    group.add(tower);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.9, 2.4, 10), materials.accent);
+    band.position.set(0, 9, 0);
+    group.add(band);
+    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 1.6, 8), materials.glass);
+    lantern.position.set(0, 15, 0);
+    group.add(lantern);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.6, 1.4, 8), materials.accent);
+    cap.position.set(0, 16.5, 0);
+    group.add(cap);
+  } else {
+    addBox(group, box, materials.concrete, new THREE.Vector3(0, 4, 0), new THREE.Vector3(5, 8, 5));
+    addBox(group, box, materials.accent, new THREE.Vector3(0, 8.4, 0), new THREE.Vector3(7, 0.8, 7));
+    const roof = addBox(group, box, materials.roof, new THREE.Vector3(0, 10, 0), new THREE.Vector3(8, 0.3, 8));
+    roof.rotation.x = 0.2;
+    for (const x of [-2.2, 2.2]) {
+      for (const z of [-2.2, 2.2]) {
+        addBox(group, box, materials.concreteDark, new THREE.Vector3(x, 4.5, z), new THREE.Vector3(0.3, 9, 0.3));
+      }
+    }
+  }
+
+  scene.add(group);
+}
+
 export function buildEnvironment(scene: THREE.Scene, track: Track): void {
   const style = CIRCUIT_STYLES[track.definition.id] ?? CIRCUIT_STYLES['grand-prix'];
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -564,4 +668,6 @@ export function buildEnvironment(scene: THREE.Scene, track: Track): void {
   buildDirectionBoards(scene, track, box, materials.panel, materials.concreteDark);
   const vegetation = VEGETATION_STYLES[track.definition.id] ?? VEGETATION_STYLES['grand-prix'];
   buildVegetation(scene, track, vegetation, style.vegetation);
+  buildBackdrop(scene, track, style.vegetation);
+  buildLandmark(scene, track, box, materials, style.vegetation);
 }
