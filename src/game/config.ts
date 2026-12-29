@@ -4,6 +4,7 @@ export const CONFIG = {
     samples: 1600,
     curbWidth: 0.8,
     curbThreshold: 0.012,
+    gravelWidth: 6,
     groundSize: 2200,
     checkpointTolerance: 0.25,
     checkpointDistanceTolerance: 12,
