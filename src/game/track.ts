@@ -1,30 +1,10 @@
 import * as THREE from 'three';
-import { lerp, wrap } from '../engine/math';
+import { lerp, noise2D, wrap } from '../engine/math';
 import { CONFIG } from './config';
-
-const CONTROL_POINTS: readonly (readonly [number, number])[] = [
-  [-80, -120],
-  [0, -120],
-  [80, -120],
-  [160, -120],
-  [200, -80],
-  [200, 0],
-  [160, 40],
-  [200, 80],
-  [200, 160],
-  [160, 200],
-  [80, 200],
-  [40, 160],
-  [0, 200],
-  [-80, 200],
-  [-160, 200],
-  [-200, 160],
-  [-200, 80],
-  [-160, 40],
-  [-200, 0],
-  [-200, -80],
-  [-160, -120],
-];
+import { buildEnvironment } from './environment';
+import { buildRaceDressing } from './racedressing';
+import { terrainRelief } from './terrain';
+import { TRACK_DEFINITIONS, type TrackDefinition } from './trackDefinitions';
 
 export interface TrackSample {
   position: THREE.Vector3;
@@ -50,14 +30,20 @@ export interface NearestTrackSample {
   onTrack: boolean;
 }
 
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
 export class Track {
   readonly curve: THREE.CatmullRomCurve3;
   readonly samples: TrackSample[];
   readonly length: number;
   readonly checkpoints: number[];
+  readonly definition: TrackDefinition;
 
-  constructor(scene: THREE.Scene) {
-    const points = CONTROL_POINTS.map(([x, z]) => new THREE.Vector3(x, 0, z));
+  constructor(scene: THREE.Scene, definition: TrackDefinition = TRACK_DEFINITIONS[0]) {
+    this.definition = definition;
+    const points = definition.controlPoints.map(([x, z]) => new THREE.Vector3(x, 0, z));
     this.curve = new THREE.CatmullRomCurve3(points, true, 'catmullrom', 0.5);
     this.length = this.curve.getLength();
     this.samples = [];
@@ -80,6 +66,8 @@ export class Track {
     this.computeCurvature();
     this.checkpoints = [0.25, 0.5, 0.75].map((fraction) => Math.round(fraction * count) % count);
     this.buildMeshes(scene);
+    buildEnvironment(scene, this);
+    buildRaceDressing(scene, this);
   }
 
   private computeCurvature(): void {
@@ -159,42 +147,89 @@ export class Track {
   }
 
   private buildMeshes(scene: THREE.Scene): void {
+    const groundGeometry = new THREE.PlaneGeometry(
+      CONFIG.track.groundSize,
+      CONFIG.track.groundSize,
+      64,
+      64,
+    );
+    const grassDark = new THREE.Color(0x3f6b3a);
+    const grassLight = new THREE.Color(0x5a8a4f);
+    const groundColors: number[] = [];
+    const groundPositions = groundGeometry.getAttribute('position');
+    for (let index = 0; index < groundPositions.count; index += 1) {
+      const x = groundPositions.getX(index);
+      const y = groundPositions.getY(index);
+      const broad = noise2D(x * 0.004, y * 0.004) - 0.5;
+      const fine = noise2D(x * 0.05, y * 0.05) - 0.5;
+      const tint = clamp01(0.5 + broad * 0.9 + fine * 0.35);
+      const color = grassDark.clone().lerp(grassLight, tint);
+      groundColors.push(color.r, color.g, color.b);
+      groundPositions.setZ(index, terrainRelief(x, -y, this));
+    }
+    groundGeometry.setAttribute('color', new THREE.Float32BufferAttribute(groundColors, 3));
+    groundGeometry.computeVertexNormals();
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(CONFIG.track.groundSize, CONFIG.track.groundSize),
-      new THREE.MeshStandardMaterial({ color: 0x4b7d45, roughness: 1 }),
+      groundGeometry,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.08;
     ground.receiveShadow = true;
     scene.add(ground);
 
-    const roadPositions: number[] = [];
-    const roadIndices: number[] = [];
-    const halfWidth = CONFIG.track.width / 2;
+    this.buildRoad(scene);
+    this.buildGrassVerge(scene);
+    this.buildCurbs(scene);
+    this.buildStartLine(scene);
+  }
 
-    for (const sample of this.samples) {
-      const left = sample.position.clone().addScaledVector(sample.normal, halfWidth);
-      const right = sample.position.clone().addScaledVector(sample.normal, -halfWidth);
-      roadPositions.push(left.x, 0.02, left.z, right.x, 0.02, right.z);
+  private buildRoad(scene: THREE.Scene): void {
+    const bands = 4;
+    const stride = bands + 1;
+    const halfWidth = CONFIG.track.width / 2;
+    const asphaltDark = new THREE.Color(0x2c2e34);
+    const asphaltLight = new THREE.Color(0x3d4046);
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+
+    for (let index = 0; index < this.samples.length; index += 1) {
+      const sample = this.samples[index];
+      const gum = Math.min(1, Math.abs(sample.curvature) * 90);
+      for (let band = 0; band <= bands; band += 1) {
+        const ratio = band / bands;
+        const lateral = (ratio - 0.5) * 2 * halfWidth;
+        const position = sample.position.clone().addScaledVector(sample.normal, lateral);
+        positions.push(position.x, 0.02, position.z);
+        const grain = noise2D(index * 0.37, band * 1.7) - 0.5;
+        const centerFactor = 1 - Math.abs(ratio - 0.5) * 2;
+        const tint = clamp01(0.5 + grain * 0.7 - gum * centerFactor * 0.7);
+        const color = asphaltDark.clone().lerp(asphaltLight, tint);
+        colors.push(color.r, color.g, color.b);
+      }
     }
 
     for (let index = 0; index < this.samples.length; index += 1) {
       const next = (index + 1) % this.samples.length;
-      const left = index * 2;
-      const right = left + 1;
-      const nextLeft = next * 2;
-      const nextRight = nextLeft + 1;
-      roadIndices.push(left, nextLeft, right, right, nextLeft, nextRight);
+      for (let band = 0; band < bands; band += 1) {
+        const currentLeft = index * stride + band;
+        const currentRight = currentLeft + 1;
+        const nextLeft = next * stride + band;
+        const nextRight = nextLeft + 1;
+        indices.push(currentLeft, nextLeft, currentRight, currentRight, nextLeft, nextRight);
+      }
     }
 
-    const roadGeometry = new THREE.BufferGeometry();
-    roadGeometry.setAttribute('position', new THREE.Float32BufferAttribute(roadPositions, 3));
-    roadGeometry.setIndex(roadIndices);
-    roadGeometry.computeVertexNormals();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
     const road = new THREE.Mesh(
-      roadGeometry,
+      geometry,
       new THREE.MeshStandardMaterial({
-        color: 0x303238,
+        vertexColors: true,
         roughness: 0.95,
         metalness: 0.05,
         side: THREE.DoubleSide,
@@ -202,17 +237,56 @@ export class Track {
     );
     road.receiveShadow = true;
     scene.add(road);
+  }
 
-    this.buildCurbs(scene);
-    this.buildStartLine(scene);
+  private buildGrassVerge(scene: THREE.Scene): void {
+    const innerOffset = CONFIG.track.width / 2 + CONFIG.track.curbWidth;
+    const outerOffset = innerOffset + 1.8;
+    const vergeBase = new THREE.Color(0x5f9150);
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+
+    for (const side of [-1, 1]) {
+      const baseIndex = positions.length / 3;
+      for (let index = 0; index < this.samples.length; index += 1) {
+        const sample = this.samples[index];
+        const inner = sample.position.clone().addScaledVector(sample.normal, side * innerOffset);
+        const outer = sample.position.clone().addScaledVector(sample.normal, side * outerOffset);
+        positions.push(inner.x, -0.03, inner.z, outer.x, -0.03, outer.z);
+        const tint = 0.96 + noise2D(index * 0.53, side * 3.1) * 0.08;
+        const color = vergeBase.clone().multiplyScalar(tint);
+        colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+      }
+      for (let index = 0; index < this.samples.length; index += 1) {
+        const next = (index + 1) % this.samples.length;
+        const inner = baseIndex + index * 2;
+        const outer = inner + 1;
+        const nextInner = baseIndex + next * 2;
+        const nextOuter = nextInner + 1;
+        indices.push(inner, nextInner, outer, outer, nextInner, nextOuter);
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const verge = new THREE.Mesh(
+      geometry,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
+    );
+    verge.receiveShadow = true;
+    scene.add(verge);
   }
 
   private buildCurbs(scene: THREE.Scene): void {
     const positions: number[] = [];
     const colors: number[] = [];
     const indices: number[] = [];
-    const red = new THREE.Color(0xd32f2f);
-    const white = new THREE.Color(0xf5f5f5);
+    const red = new THREE.Color(0xa93226);
+    const white = new THREE.Color(0xe8e4dc);
     const halfWidth = CONFIG.track.width / 2;
 
     const addQuad = (
@@ -224,7 +298,7 @@ export class Track {
     ): void => {
       const index = positions.length / 3;
       for (const vertex of [a, b, c, d]) {
-        positions.push(vertex.x, 0.07, vertex.z);
+        positions.push(vertex.x, vertex.y, vertex.z);
         colors.push(color.r, color.g, color.b);
       }
       indices.push(index, index + 1, index + 2, index + 2, index + 1, index + 3);
@@ -236,7 +310,9 @@ export class Track {
         continue;
       }
       const next = this.samples[(index + 1) % this.samples.length];
-      const color = Math.floor(index / 4) % 2 === 0 ? red : white;
+      const baseColor = Math.floor(index / 4) % 2 === 0 ? red : white;
+      const wear = 0.95 + noise2D(index * 0.71, 5.3) * 0.1;
+      const color = baseColor.clone().multiplyScalar(wear);
 
       for (const side of [-1, 1]) {
         const innerCurrent = current.position.clone().addScaledVector(current.normal, side * halfWidth);
@@ -247,6 +323,10 @@ export class Track {
         const outerNext = next.position
           .clone()
           .addScaledVector(next.normal, side * (halfWidth + CONFIG.track.curbWidth));
+        innerCurrent.y = 0.05;
+        innerNext.y = 0.05;
+        outerCurrent.y = 0.11;
+        outerNext.y = 0.11;
         addQuad(innerCurrent, innerNext, outerCurrent, outerNext, color);
       }
     }
