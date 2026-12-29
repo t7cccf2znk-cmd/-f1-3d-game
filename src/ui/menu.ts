@@ -17,7 +17,9 @@ interface MenuCallbacks {
   onResetSettings?: () => void;
 }
 
-type MenuPanel = 'quick' | 'timeTrial' | 'settings';
+type MenuPanel = 'home' | 'quick' | 'timeTrial' | 'settings';
+
+const PANELS: readonly MenuPanel[] = ['home', 'quick', 'timeTrial', 'settings'];
 
 const DIFFICULTIES: readonly Difficulty[] = ['facile', 'normal', 'expert'];
 const ASSISTANCES: readonly AssistanceLevel[] = ['off', 'normal', 'full'];
@@ -49,7 +51,7 @@ export class MenuController {
     this.populateSelects();
     this.bindEvents();
     this.syncControls();
-    this.show('quick');
+    this.show('home');
   }
 
   getSettings(mode: RaceMode): RaceSettings {
@@ -63,6 +65,7 @@ export class MenuController {
 
   open(): void {
     requiredElement('menu-screen').hidden = false;
+    this.show('home');
   }
 
   close(): void {
@@ -70,10 +73,10 @@ export class MenuController {
   }
 
   show(panel: MenuPanel): void {
-    for (const name of ['quick', 'timeTrial', 'settings'] as const) {
+    for (const name of PANELS) {
       requiredElement(`${name}-panel`).hidden = name !== panel;
     }
-    document.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach((button) => {
+    document.querySelectorAll<HTMLButtonElement>('.menu-tab[data-panel]').forEach((button) => {
       const selected = button.dataset.panel === panel;
       button.classList.toggle('is-active', selected);
       button.setAttribute('aria-selected', String(selected));
@@ -105,7 +108,7 @@ export class MenuController {
   }
 
   private populateSelects(): void {
-    for (const id of ['track-select', 'time-track-select']) {
+    for (const id of ['track-select', 'track-select-quick', 'time-track-select']) {
       const select = this.element<HTMLSelectElement>(id);
       select.replaceChildren();
       for (const definition of TRACK_DEFINITIONS) {
@@ -122,7 +125,16 @@ export class MenuController {
   }
 
   private bindEvents(): void {
-    for (const id of ['track-select', 'laps-select', 'difficulty-select', 'assistance-select', 'braking-assist']) {
+    for (const id of ['track-select', 'track-select-quick']) {
+      this.element(id).addEventListener('change', () => {
+        this.settings = {
+          ...this.settings,
+          trackId: readTrackId(this.element<HTMLSelectElement>(id).value),
+        };
+        this.afterSettingsChange();
+      });
+    }
+    for (const id of ['laps-select', 'difficulty-select', 'assistance-select', 'braking-assist']) {
       this.element(id).addEventListener('change', () => this.readQuickSettings());
     }
     for (const id of ['time-track-select', 'time-laps-select']) {
@@ -135,12 +147,15 @@ export class MenuController {
     document.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach((button) => {
       button.addEventListener('click', () => {
         const panel = button.dataset.panel;
-        if (panel === 'quick' || panel === 'timeTrial' || panel === 'settings') {
-          this.show(panel);
+        if (PANELS.includes(panel as MenuPanel)) {
+          this.show(panel as MenuPanel);
         }
       });
     });
 
+    this.element<HTMLButtonElement>('play-button').addEventListener('click', () => {
+      this.callbacks.onStart(this.getSettings('quick'));
+    });
     this.element<HTMLButtonElement>('start-quick').addEventListener('click', () => {
       this.callbacks.onStart(this.getSettings('quick'));
     });
@@ -158,7 +173,6 @@ export class MenuController {
   private readQuickSettings(): void {
     this.settings = {
       ...this.settings,
-      trackId: readTrackId(this.element<HTMLSelectElement>('track-select').value),
       laps: this.readLaps('laps-select'),
       difficulty: readChoice(
         this.element<HTMLSelectElement>('difficulty-select').value,
@@ -217,7 +231,13 @@ export class MenuController {
 
   private syncControls(): void {
     this.element<HTMLSelectElement>('track-select').value = this.settings.trackId;
+    this.element<HTMLSelectElement>('track-select-quick').value = this.settings.trackId;
     this.element<HTMLSelectElement>('time-track-select').value = this.settings.trackId;
+    const definition = TRACK_DEFINITIONS.find((track) => track.id === this.settings.trackId)
+      ?? TRACK_DEFINITIONS[0];
+    requiredElement('current-track-name').textContent = definition.name;
+    requiredElement('current-track-location').textContent = definition.location;
+    requiredElement('home-laps-label').textContent = String(this.settings.laps);
     this.element<HTMLSelectElement>('laps-select').value = String(this.settings.laps);
     this.element<HTMLSelectElement>('time-laps-select').value = String(this.settings.laps);
     this.element<HTMLSelectElement>('difficulty-select').value = this.settings.difficulty;

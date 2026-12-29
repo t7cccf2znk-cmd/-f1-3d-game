@@ -8,6 +8,7 @@ import { GameStorage } from './game/storage';
 import { updateRaceDressingAnimations } from './game/racedressing';
 import { Hud } from './ui/hud';
 import { MenuController } from './ui/menu';
+import { MenuShowcase } from './ui/showcase';
 import './style.css';
 
 const container = document.getElementById('app');
@@ -71,6 +72,8 @@ const menu = new MenuController({
 menu.setSettings(savedState.settings);
 menu.showBestTimes(savedState.bestTimes);
 
+const showcase = new MenuShowcase(window.innerWidth / window.innerHeight);
+
 document.addEventListener('visibilitychange', () => {
   const hidden = document.hidden;
   frameTimer.setPaused(hidden);
@@ -118,7 +121,8 @@ function frame(): void {
     }
     renderer.render(session.scene, camera);
   } else {
-    renderer.clear();
+    showcase.update(deltaTime);
+    renderer.render(showcase.scene, showcase.camera);
   }
 
   input.endFrame();
@@ -128,6 +132,7 @@ function frame(): void {
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  showcase.resize(camera.aspect);
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 

@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#171a21" />
-    <title>F1 3D — Phase 2</title>
+    <meta name="theme-color" content="#0d1117" />
+    <title>F1 3D — Grand Prix</title>
   </head>
   <body>
     <div id="app"></div>
@@ -12,20 +12,35 @@
     <div id="menu-screen" class="menu-screen">
       <section class="menu-shell" aria-labelledby="menu-title">
         <header class="menu-header">
-          <span class="eyebrow">F1 3D · PHASE 2</span>
-          <h1 id="menu-title">PILOTE. COMPTE. GAGNE.</h1>
+          <span class="eyebrow">F1 3D · GRAND PRIX</span>
+          <h1 id="menu-title">Pilote. Compte. Gagne.</h1>
           <p>Quatre circuits. Trois adversaires. À toi de jouer.</p>
         </header>
 
-        <nav class="menu-tabs" aria-label="Modes de jeu">
-          <button class="menu-tab is-active" type="button" data-panel="quick" aria-selected="true">Course rapide</button>
-          <button class="menu-tab" type="button" data-panel="timeTrial" aria-selected="false">Contre-la-montre</button>
-          <button class="menu-tab" type="button" data-panel="settings" aria-selected="false">Paramètres</button>
-        </nav>
+        <div id="home-panel" class="menu-panel">
+          <div class="home-hero">
+            <div class="home-hero-card">
+              <span class="eyebrow">Circuit actuel</span>
+              <h2 id="current-track-name">Circuit du Grand Prix</h2>
+              <p id="current-track-location" class="current-track-location">Europe</p>
+              <label class="home-track-picker">Changer de circuit
+                <select id="track-select"></select>
+              </label>
+              <button id="play-button" class="primary-button play-button" type="button">Jouer</button>
+              <p class="home-hero-hint">Course rapide · <span id="home-laps-label">5</span> tours</p>
+            </div>
+          </div>
+          <nav class="menu-tabs" aria-label="Modes de jeu">
+            <button class="menu-tab" type="button" data-panel="quick" aria-selected="false">Course rapide</button>
+            <button class="menu-tab" type="button" data-panel="timeTrial" aria-selected="false">Contre-la-montre</button>
+            <button class="menu-tab" type="button" data-panel="settings" aria-selected="false">Réglages</button>
+          </nav>
+        </div>
 
-        <div id="quick-panel" class="menu-panel">
+        <div id="quick-panel" class="menu-panel" hidden>
+          <button class="menu-back secondary-button" type="button" data-panel="home">← Menu principal</button>
           <div class="form-grid">
-            <label>Circuit<select id="track-select"></select></label>
+            <label>Circuit<select id="track-select-quick"></select></label>
             <label>Nombre de tours<select id="laps-select"></select></label>
             <label>Difficulté IA<select id="difficulty-select">
               <option value="facile">Facile · 0,92</option>
@@ -43,6 +58,7 @@
         </div>
 
         <div id="timeTrial-panel" class="menu-panel" hidden>
+          <button class="menu-back secondary-button" type="button" data-panel="home">← Menu principal</button>
           <div class="form-grid">
             <label>Circuit<select id="time-track-select"></select></label>
             <label>Nombre de tours<select id="time-laps-select"></select></label>
@@ -55,6 +71,7 @@
         </div>
 
         <div id="settings-panel" class="menu-panel" hidden>
+          <button class="menu-back secondary-button" type="button" data-panel="home">← Menu principal</button>
           <div class="form-grid">
             <label>Difficulté IA<select id="settings-difficulty">
               <option value="facile">Facile</option>
@@ -70,7 +87,7 @@
           <label class="check-label"><input id="settings-braking-assist" type="checkbox" /> Aide au freinage configurable</label>
           <section class="controls-list" aria-labelledby="controls-title">
             <h2 id="controls-title">Commandes</h2>
-            <p>↑/W accélérer · ↓/S freiner · ←/→ braquer</p>
+            <p>Flèches ou ZQSD/WASD : accélérer · freiner · braquer</p>
             <p>R replacer au dernier checkpoint · C changer de caméra</p>
           </section>
           <button id="reset-settings" class="secondary-button" type="button">Réinitialiser les paramètres</button>
@@ -105,7 +122,7 @@
       </section>
 
       <div class="controls-help">
-        ↑/W accélérer · ↓/S freiner · ←/→ braquer · R replacer · C caméra
+        Flèches ou ZQSD/WASD · R replacer · C caméra
       </div>
     </div>
 
