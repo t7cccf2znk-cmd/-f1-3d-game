@@ -11,6 +11,7 @@ import {
   type TireCompound,
   type TireState,
 } from './tires';
+import { surfaceSpecAt, type SurfaceSpec } from './surfaces';
 
 export interface CarVisual {
   group: THREE.Group;
@@ -117,6 +118,7 @@ export class PlayerCar {
   trackDistance = 0;
   lateral = 0;
   onTrack = true;
+  surface: SurfaceSpec = surfaceSpecAt(0);
   lap = 1;
   finished = false;
   dnf = false;
@@ -177,6 +179,7 @@ export class PlayerCar {
     this.trackDistance = nearest.distance;
     this.lateral = nearest.lateral;
     this.onTrack = nearest.onTrack;
+    this.surface = surfaceSpecAt(nearest.lateral);
 
     const throttle = !this.finished && input.isDown('ArrowUp', 'KeyW');
     let braking = this.finished || input.isDown('ArrowDown', 'KeyS');
@@ -225,30 +228,24 @@ export class PlayerCar {
       }
     }
 
+    const surface = this.surface;
     if (braking) {
       this.speed = Math.max(0, this.speed - CONFIG.car.brakeDeceleration * brakeStrength * deltaTime);
-    } else if (this.onTrack) {
-      if (throttle) {
-        const power = Math.max(0, 1 - this.speed / CONFIG.car.maxSpeed);
-        this.speed += CONFIG.car.maxAcceleration * power * deltaTime;
-      } else {
-        const drag = CONFIG.car.rollingResistance + CONFIG.car.aerodynamicDrag * this.speed * this.speed;
-        this.speed = Math.max(0, this.speed - drag * deltaTime);
-      }
+    } else if (throttle && this.speed < surface.maxSpeed) {
+      const power = Math.max(0, 1 - this.speed / surface.maxSpeed);
+      this.speed = Math.min(
+        surface.maxSpeed,
+        this.speed + CONFIG.car.maxAcceleration * surface.accelMultiplier * power * deltaTime,
+      );
+    } else if (throttle && surface.onTrackStyle) {
+      this.speed = Math.min(this.speed, surface.maxSpeed);
     } else {
-      if (throttle && this.speed < CONFIG.car.grassMaxSpeed) {
-        const power = Math.max(0, 1 - this.speed / CONFIG.car.grassMaxSpeed);
-        this.speed = Math.min(
-          CONFIG.car.grassMaxSpeed,
-          this.speed + CONFIG.car.maxAcceleration * CONFIG.car.grassGripMultiplier * power * deltaTime,
-        );
-      } else {
-        this.speed = Math.max(0, this.speed - CONFIG.car.grassDeceleration * deltaTime);
-      }
+      const deceleration = surface.rollingDeceleration + surface.aeroDrag * this.speed * this.speed;
+      this.speed = Math.max(0, this.speed - deceleration * deltaTime);
     }
 
-    if (this.onTrack) {
-      this.speed = Math.min(this.speed, CONFIG.car.maxSpeed);
+    if (surface.onTrackStyle) {
+      this.speed = Math.min(this.speed, surface.maxSpeed);
     }
 
     const speedFactor = 1 / (1 + this.speed / CONFIG.car.steeringSpeedFalloff);
@@ -256,7 +253,7 @@ export class PlayerCar {
     const desiredYawRate = this.speed > 0.05
       ? (this.speed / CONFIG.car.wheelbase) * Math.tan(steerAngle)
       : 0;
-    const gripMultiplier = this.onTrack ? 1 : CONFIG.car.grassGripMultiplier;
+    const gripMultiplier = surface.gripMultiplier;
     const tireGrip = this.tireModelEnabled ? tireGripFactor(this.tires) : 1;
     const maximumYawRate = this.speed > 0.5
       ? (CONFIG.car.maxLateralAcceleration * gripMultiplier * tireGrip) / this.speed
@@ -294,7 +291,7 @@ export class PlayerCar {
           lateralAcceleration: this.yawRate * this.speed,
           slipAngle: this.slipAngle,
           braking,
-          onTrack: this.onTrack,
+          onTrack: surface.onTrackStyle,
         },
         deltaTime,
       );
